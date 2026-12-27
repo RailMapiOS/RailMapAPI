@@ -28,7 +28,7 @@ Multiple tokens are allowed (comma-separated) for zero-downtime rotation. See <d
 swift run App serve --hostname 0.0.0.0 --port 8080
 ```
 
-The first request to a given source will download and cache its GTFS Static feed in `db.sqlite` — expect a few seconds of latency on cold start.
+The first request to a given source will download its GTFS Static feed and keep it in memory — expect a few seconds of latency on cold start.
 
 ## Run with Docker
 

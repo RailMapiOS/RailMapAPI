@@ -10,19 +10,13 @@ Configuration is read from `.env` at startup (see `.env.example`).
 |--------------------|----------|---------|------------------------------------------------------------------------------------------------------|
 | `API_AUTH_TOKENS`  | Yes      | —       | Comma-separated Bearer tokens. Whitespace around tokens is trimmed. Empty value fails closed.        |
 | `LOG_LEVEL`        | No       | `debug` | Vapor log level — one of `trace`, `debug`, `info`, `notice`, `warning`, `error`, `critical`.         |
+| `SNCB_PARTNER_KEY` | No       | —       | Key of the Belgian open data portal. Without it, the source `sncb` is not available.                 |
 
 If `API_AUTH_TOKENS` is empty or unset, every authenticated route returns `503 Service Unavailable` — the API refuses to serve traffic without a valid allowlist.
 
 ## Persistence
 
-Static GTFS feeds are persisted in **SQLite** (`db.sqlite`) via Fluent migrations. The schema covers:
-
-- `feeds` — One row per (source, version) catalogue.
-- `agencies`, `routes`, `trips`, `stops`, `stop_times`, `calendar_dates` — Foreign-keyed to `feeds.id`.
-
-Migrations run automatically at boot via `app.autoMigrate()` in `configure(_:)`.
-
-In Docker, the database lives inside the container by default. Mount a volume on `/app/db.sqlite` if you want persistence across rebuilds.
+Nothing is written to disk. Static GTFS feeds are kept in memory, and downloaded again after a restart: the SNCF feed is ready in a few seconds.
 
 ## Cache TTLs
 

@@ -42,19 +42,7 @@ api.example.com {
 
 ## Persistence
 
-The SQLite database (`db.sqlite`) lives inside the container by default. To persist across rebuilds, mount a volume:
-
-```yaml
-services:
-  app:
-    volumes:
-      - railmap-data:/app/db.sqlite
-
-volumes:
-  railmap-data:
-```
-
-For multi-instance deployments, swap SQLite for Postgres in `configure.swift` (Fluent already supports it via `FluentPostgresDriver`). Note: the cache layer is per-process — running multiple replicas means duplicated upstream fetches.
+The API writes nothing to disk, so it needs no volume. The cache is per-process: running several replicas means that each one downloads the feeds.
 
 ## Container registry
 

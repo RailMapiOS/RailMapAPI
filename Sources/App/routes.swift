@@ -14,7 +14,6 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
     // Register GTFS Realtime routes
     realtimeRoutes(api, feedManager: feedManager, realtimeManager: realtimeManager, registry: registry)
 
-    let journeyStation = JourneyStation()
     let VJH = VehicleJourneyHelper()
 
     // GET /stop/:headsign?source=sncf-ter
@@ -37,36 +36,19 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
             throw Abort(.badRequest, reason: "Source '\(sourceParam)' has no static feed configured")
         }
 
-        // Check journey cache
-        if let cachedJourneys = journeyStation.getJourneys(for: .headsign(headsign)) {
-            return cachedJourneys
-        }
-
         // Load feed from shared FeedManager (URL-deduplicated, coalesced)
-        let feed = try await feedManager.getFeed(for: source, on: req.db)
+        let feed = try await feedManager.getFeed(for: source)
 
         // Filter trips by headsign
-        let trips = feed.trips?.filter { $0.headSign == headsign } ?? []
+        let trips = feed.tripsByHeadsign[headsign] ?? []
         if trips.isEmpty {
             throw Abort(.notFound, reason: "No trips found for headsign '\(headsign)'")
         }
 
-        guard let agencies = feed.agencies else {
-            throw Abort(.internalServerError, reason: "Agencies missing from GTFS feed")
-        }
-
-        let calendarDates = feed.calendarDates?.dates ?? []
-
-        let vehicleJourneys = trips.map { trip in
-            VJH.createVehicleJourney(from: trip, with: feed, calendarDates: calendarDates)
-        }
-
-        let fullVehicleJourneys = VJH.createVehicleJourneys(from: vehicleJourneys, agencies: agencies)
-
-        journeyStation.addJourneys(fullVehicleJourneys, for: .headsign(headsign))
-
-        print("[Routes] Returning \(fullVehicleJourneys.vehicleJourneys.count) journeys for '\(headsign)'")
-        return fullVehicleJourneys
+        return VJH.createVehicleJourneys(
+            from: trips.map { VJH.createVehicleJourney(from: $0, in: feed) },
+            agencies: feed.agencies
+        )
     }
 
     // GET /train/:trainNumber?source=sncf-ter  (source optional — searches all if omitted)
@@ -100,32 +82,17 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
         var results: [TrainInfo] = []
 
         for source in sourcesToSearch {
-            let feed: Feed
+            let feed: StaticFeed
             do {
-                feed = try await feedManager.getFeed(for: source, on: req.db)
+                feed = try await feedManager.getFeed(for: source)
             } catch {
                 // Skip sources that fail to load (e.g. network issues)
                 continue
             }
 
             // Find trips matching the train number (trip_short_name)
-            let matchingTrips = feed.trips?.filter { $0.shortName == trainNumber } ?? []
+            let matchingTrips = feed.tripsByShortName[trainNumber] ?? []
             if matchingTrips.isEmpty { continue }
-
-            // Build route lookup for this feed
-            let routeLookup: [String: LocomoSwift.Route] = {
-                guard let routes = feed.routes else { return [:] }
-                return Dictionary(routes.map { ($0.routeID, $0) }, uniquingKeysWith: { first, _ in first })
-            }()
-
-            // Build agency lookup
-            let agencyLookup: [String: LocomoSwift.Agency] = {
-                guard let agencies = feed.agencies else { return [:] }
-                return Dictionary(
-                    agencies.compactMap { a in a.agencyID.map { ($0, a) } },
-                    uniquingKeysWith: { first, _ in first }
-                )
-            }()
 
             // Deduplicate by routeID (many trips share the same route)
             var seenRouteIDs: Set<String> = []
@@ -133,9 +100,9 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
             for trip in matchingTrips {
                 guard seenRouteIDs.insert(trip.routeID).inserted else { continue }
 
-                let route = routeLookup[trip.routeID]
-                let agency = route?.agencyID.flatMap { agencyLookup[$0] }
-                    ?? feed.agencies?.first
+                let route = feed.index.route(trip.routeID)
+                let agency = route?.agencyID.flatMap { id in feed.agencies.first { $0.agencyID == id } }
+                    ?? feed.agencies.first
 
                 results.append(TrainInfo(
                     trainNumber: trainNumber,
@@ -150,7 +117,7 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
                     agencyID: agency?.agencyID,
                     agencyName: agency?.name ?? "Unknown",
                     headsign: trip.headSign,
-                    direction: trip.direction
+                    direction: trip.direction.map { String($0.rawValue) }
                 ))
             }
         }
@@ -183,7 +150,7 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
             throw Abort(.badRequest, reason: "Unknown source '\(sourceParam)'. Available: \(available.joined(separator: ", "))")
         }
 
-        let feed = try await feedManager.getFeed(for: source, on: req.db)
+        let feed = try await feedManager.getFeed(for: source)
 
         // Resolve the trip. Prefer the exact `?tripID=` the client saved: SNCF
         // publishes many same-number variants (different days / stop sets /
@@ -195,47 +162,29 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
         // `trip_short_name`, so match either for cross-operator safety.
         let tripIDParam = req.query[String.self, at: "tripID"]
         let matchedTrip = tripIDParam
-            .flatMap { id in feed.trips?.first { $0.tripID == id } }
-            ?? feed.trips?.first { $0.shortName == trainNumber || $0.headSign == trainNumber }
+            .flatMap { feed.index.trip($0) }
+            ?? feed.tripsByHeadsign[trainNumber]?.first
+            ?? feed.tripsByShortName[trainNumber]?.first
         guard let trip = matchedTrip else {
             throw Abort(.notFound, reason: "No trip found with train number '\(trainNumber)' in source '\(sourceParam)'")
         }
 
         // 1. Try GTFS shapes.txt
-        if let shapeID = trip.shapeID, let shapes = feed.shapes {
-            let shapePoints = shapes.pointsForShape(shapeID)
-            if !shapePoints.isEmpty {
-                let coordinates = shapePoints.compactMap { point -> [Double]? in
-                    guard let lat = point.latitude, let lon = point.longitude else { return nil }
-                    return [lon, lat]
-                }
-                if !coordinates.isEmpty {
-                    return TrainShapeResponse(
-                        trainNumber: trainNumber,
-                        source: sourceParam,
-                        shapeSource: "gtfs",
-                        geojson: GeoJSONGeometry(type: "LineString", coordinates: coordinates)
-                    )
-                }
+        if let shapeID = trip.shapeID {
+            let coordinates = feed.index.points(forShape: shapeID).map { [$0.longitude, $0.latitude] }
+            if !coordinates.isEmpty {
+                return TrainShapeResponse(
+                    trainNumber: trainNumber,
+                    source: sourceParam,
+                    shapeSource: "gtfs",
+                    geojson: GeoJSONGeometry(type: "LineString", coordinates: coordinates)
+                )
             }
         }
 
         // Build ordered stop coordinates for this trip
-        let tripStopTimes = (feed.stopTimes?.filter { $0.tripID == trip.tripID } ?? [])
-            .sorted { $0.stopSequenceNumber < $1.stopSequenceNumber }
-
-        let stopLookup: [String: LocomoSwift.Stop] = {
-            guard let stops = feed.stops else { return [:] }
-            return Dictionary(
-                stops.compactMap { s -> (String, LocomoSwift.Stop)? in
-                    return (s.stopID, s)
-                },
-                uniquingKeysWith: { first, _ in first }
-            )
-        }()
-
-        let stopCoordinates: [ShapeFallbackProvider.Coordinate] = tripStopTimes.compactMap { st in
-            guard let stop = stopLookup[st.stopID],
+        let stopCoordinates: [ShapeFallbackProvider.Coordinate] = feed.index.stopTimes(forTrip: trip.tripID).compactMap { st in
+            guard let stop = feed.index.stop(st.stopID),
                   let lat = stop.latitude,
                   let lon = stop.longitude else { return nil }
             return ShapeFallbackProvider.Coordinate(latitude: lat, longitude: lon)

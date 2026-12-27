@@ -51,8 +51,6 @@ Edit `Sources/App/configure.swift`:
 
 ```swift
 public func configure(_ app: Application) async throws {
-    // ... existing migrations ...
-
     let myOperator = DataSource(
         identifier: "my-operator",
         displayName: "My Operator",
@@ -63,10 +61,10 @@ public func configure(_ app: Application) async throws {
     )
 
     let registry = DataSourceRegistry(
-        sources: DataSourceRegistry.default.allSources + [myOperator]
+        sources: DataSourceRegistry.configured(logger: app.logger).allSources + [myOperator]
     )
 
-    let feedManager = FeedManager()
+    let feedManager = FeedManager(logger: app.logger)
     let realtimeManager = RealtimeManager()
 
     try routes(app, feedManager: feedManager, realtimeManager: realtimeManager, registry: registry)

@@ -5,7 +5,7 @@
 //  Created by Jérémie Patot on 04/10/2024.
 //
 
-import Foundation
+import Vapor
 import LocomoSwift
 
 // MARK: - DataSource Registry
@@ -36,44 +36,6 @@ struct DataSourceRegistry {
 
 extension DataSource {
 
-    // MARK: France
-
-    /// Trenitalia France
-    static let trenitaliaFR = DataSource(
-        identifier: "trenitalia-fr",
-        displayName: "Trenitalia France",
-        staticFeedURL: URL(string: "https://thello.axelor.com/public/gtfs/gtfs.zip"),
-        staticRefreshInterval: 86_400, // 24h
-        realtimeFeeds: [
-            .tripUpdates: URL(string: "https://proxy.transport.data.gouv.fr/resource/trenitalia-gtfs-rt")!
-        ],
-        realtimeCacheTTL: 60
-    )
-
-    // MARK: Europe
-
-    /// Renfe — Spanish long-distance trains
-    static let renfe = DataSource(
-        identifier: "renfe",
-        displayName: "Renfe",
-        staticFeedURL: URL(string: "https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip"),
-        staticRefreshInterval: 604_800 // 7 days
-    )
-
-    /// Renfe Cercanías — Spanish commuter trains
-    static let renfeCercanias = DataSource(
-        identifier: "renfe-cercanias",
-        displayName: "Renfe Cercanías",
-        staticFeedURL: URL(string: "https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip"),
-        staticRefreshInterval: 604_800, // 7 days,
-        realtimeFeeds: [
-            .serviceAlerts: URL(string: "https://gtfsrt.renfe.com/alerts.pb")!,
-            .tripUpdates: URL(string: "https://gtfsrt.renfe.com/trip_updates.pb")!,
-            .vehiclePositions: URL(string: "https://gtfsrt.renfe.com/vehicle_positions.pb")!
-        ],
-        realtimeCacheTTL: 20
-    )
-
     /// Deutsche Bahn — German Railways
     static let db = DataSource(
         identifier: "db",
@@ -85,38 +47,48 @@ extension DataSource {
     )
     
     /// NMBS/SNCB — Belgian Railways
-    static let sncb = DataSource(
-        identifier: "sncb",
-        displayName: "NMBS/SNCB",
-        authentication: .header(name: "bmc-partner-key", value: "3294ce6a3a6f4e24b5c9dfb5571e72ec"),
-        staticFeedURL: URL(string: "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/static/"),
-        staticRefreshInterval: 86_400, // 24h
-        realtimeFeeds: [
-            .serviceAlerts: URL(string: "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/rt/alert/protobuf")!,
-            .tripUpdates: URL(string: "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/rt/trip-update/protobuf")!
-        ],
-        realtimeCacheTTL: 120
-    )
+    static func sncb(partnerKey: String) -> DataSource {
+        DataSource(
+            identifier: "sncb",
+            displayName: "NMBS/SNCB",
+            authentication: .header(name: "bmc-partner-key", value: partnerKey),
+            staticFeedURL: URL(string: "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/static/"),
+            staticRefreshInterval: 86_400, // 24h
+            realtimeFeeds: [
+                .serviceAlerts: URL(string: "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/rt/alert/protobuf")!,
+                .tripUpdates: URL(string: "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/rt/trip-update/protobuf")!
+            ],
+            realtimeCacheTTL: 120
+        )
+    }
 
 }
 
-// MARK: - Default Registry
+// MARK: - Configured Registry
 
 extension DataSourceRegistry {
 
-    /// Default registry with all configured sources
-    static let `default` = DataSourceRegistry(sources: [
-        // France
-        .sncfTER,
-        .sncfTGV,
-        .sncfIntercites,
-        .trenitaliaFR,
-        .tamMontpellier,
-        // Europe
-        .sbb,
-        .renfe,
-        .renfeCercanias,
-        .db,
-        .sncb
-    ])
+    /// The sources of this server. Those that need a key are left out when their
+    /// environment variable is not set.
+    static func configured(logger: Logger) -> DataSourceRegistry {
+        var sources: [DataSource] = [
+            // France
+            .sncfTER,
+            .sncfTGV,
+            .sncfIntercites,
+            .trenitaliaFrance,
+            .tamMontpellier,
+            // Europe
+            .sbb,
+            .renfe,
+            .renfeCercanias,
+            .db,
+        ]
+        if let key = Environment.get("SNCB_PARTNER_KEY"), !key.isEmpty {
+            sources.append(.sncb(partnerKey: key))
+        } else {
+            logger.warning("SNCB_PARTNER_KEY is not set: the source 'sncb' is not available")
+        }
+        return DataSourceRegistry(sources: sources)
+    }
 }
