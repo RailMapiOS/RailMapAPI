@@ -8,9 +8,6 @@
 # refreshing every other day. Restarting the container empties the cache, so the
 # warm-up requests below always trigger a real download — at a time we control.
 #
-# The SQLite reload is bypassed today (fix A, see FeedManager.swift), so the
-# in-memory cache is the only thing that matters here.
-#
 # Requests go to the loopback, NOT through Cloudflare: the edge cuts at 100s and
 # a cold ingestion takes ~15 min per feed.
 

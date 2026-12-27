@@ -8,161 +8,87 @@
 import Foundation
 import LocomoSwift
 
-public struct VehicleJourneyHelper: Sendable {
-    
-    public func createVehicleStopTime(from stopTime: StopTime, trip: Trip, feed: Feed) -> VehicleStopTime {
-        let agencyTimezone = getAgencyTimezone(from: feed)
-            
-            // Formatter pour l'heure locale (agence)
-            let agencyFormatter = DateFormatter()
-            agencyFormatter.dateFormat = "HH:mm:ss"
-            agencyFormatter.timeZone = agencyTimezone
-            
-            // Formatter pour UTC
-            let utcFormatter = DateFormatter()
-            utcFormatter.dateFormat = "HH:mm:ss"
-            utcFormatter.timeZone = TimeZone(secondsFromGMT: 0)!
-            
-            // Convertir les dates UTC en dates locales de l'agence
-            let arrivalDate = stopTime.arrival ?? Date()
-            let departureDate = stopTime.departure ?? Date()
-        print("""
-            stopTimes
-                name: \(feed.stops?.first(where: { $0.stopID == stopTime.stopID })?.name ?? "Unknown"),
-                agencyTimezone: \(agencyTimezone)
-            arrival: \(stopTime.arrival),
-                arrivalTime: \(agencyFormatter.string(from: arrivalDate))
-                utcArrivalTime: \(utcFormatter.string(from: arrivalDate))
-            departure: \(stopTime.departure),
-                departureTime: \(agencyFormatter.string(from: departureDate)),
-                utcDepartureTime: \(utcFormatter.string(from: departureDate))),
-            pickupAllowed:\(stopTime.pickupType)==0 \(stopTime.pickupType == 0),
-            dropOffAllowed:\(stopTime.dropOffType)==0 \(stopTime.dropOffType == 0),
-""")
-  
+struct VehicleJourneyHelper: Sendable {
+
+    /// Creates the journey of a trip: its stops, and the days it runs.
+    func createVehicleJourney(from trip: Trip, in feed: StaticFeed) -> VehicleJourney {
+        let calendarDates = feed.calendarDatesByService[trip.serviceID] ?? []
+        let timeZone = feed.agencies.first?.timeZone ?? TimeZone(secondsFromGMT: 0)!
+        let name = trip.headSign ?? ""
+
+        return VehicleJourney(
+            id: trip.tripID,
+            name: name,
+            journeyPattern: JourneyPattern(id: trip.tripID, name: name),
+            stopTimes: feed.index.stopTimes(forTrip: trip.tripID).map {
+                createVehicleStopTime(from: $0, trip: trip, index: feed.index, timeZone: timeZone)
+            },
+            codes: [Code(type: .source, value: "GTFS")],
+            validityPattern: constructValidityPattern(from: calendarDates),
+            calendars: VehicleCalendarHelper.createVehicleCalendars(from: calendarDates),
+            trip: JourneyPattern(id: trip.tripID, name: name),
+            disruptions: [],
+            headsign: name
+        )
+    }
+
+    private func createVehicleStopTime(
+        from stopTime: StopTime, trip: Trip, index: FeedIndex, timeZone: TimeZone
+    ) -> VehicleStopTime {
+        let stop = index.stop(stopTime.stopID)
+        let name = stop?.name ?? "Unknown"
+        // Stops without a time are passed between two others: use the one there is.
+        let arrival = stopTime.arrival ?? stopTime.departure
+        let departure = stopTime.departure ?? stopTime.arrival
+        // These times have no date, so there is no telling whether summer time applies.
+        let offset = timeZone.secondsFromGMT(for: Self.winterDay)
+
         return VehicleStopTime(
-            arrivalTime: agencyFormatter.string(from: arrivalDate),
-            utcArrivalTime: utcFormatter.string(from: arrivalDate),
-            departureTime: agencyFormatter.string(from: departureDate),
-            utcDepartureTime: utcFormatter.string(from: departureDate),
-            headsign: (stopTime.stopHeadingSign ?? trip.headSign) ?? "",
+            arrivalTime: Self.clockTime(arrival),
+            utcArrivalTime: Self.clockTime(arrival, offset: -offset),
+            departureTime: Self.clockTime(departure),
+            utcDepartureTime: Self.clockTime(departure, offset: -offset),
+            headsign: stopTime.stopHeadingSign ?? trip.headSign ?? "",
             stopPoint: StopPoint(
                 id: stopTime.stopID,
-                name: feed.stops?.first(where: { $0.stopID == stopTime.stopID })?.name ?? "Unknown",
+                name: name,
                 codes: [Code(type: .gtfsStopCode, value: stopTime.stopID)],
-                label: feed.stops?.first(where: { $0.stopID == stopTime.stopID })?.name ?? "Unknown",
+                label: name,
                 coord: Coord(
-                    lon: feed.stops?.first(where: { $0.stopID == stopTime.stopID })?.longitude?.formatted() ?? "0.0",
-                    lat: feed.stops?.first(where: { $0.stopID == stopTime.stopID })?.latitude?.formatted() ?? "0.0"
+                    lon: stop?.longitude?.formatted() ?? "0.0",
+                    lat: stop?.latitude?.formatted() ?? "0.0"
                 ),
                 links: [],
                 equipments: []
             ),
-            pickupAllowed: stopTime.pickupType == 0,
-            dropOffAllowed: stopTime.dropOffType == 0,
+            pickupAllowed: stopTime.pickupType == .regular,
+            dropOffAllowed: stopTime.dropOffType == .regular,
             skippedStop: false
         )
     }
-    
-    public func getAgencyTimezone(from feed: Feed) -> TimeZone {
-        if let agency = feed.agencies?.agencies.first {
-            return agency.timeZone
-        }
-        return TimeZone(secondsFromGMT: 0)!
+
+    /// 2000-01-01
+    private static let winterDay = Date(timeIntervalSince1970: 946_684_800)
+
+    /// The time shown by a clock, as `HH:mm:ss`: `25:30:00` is `01:30:00`.
+    /// Empty when the feed gives no time.
+    static func clockTime(_ time: ServiceTime?, offset: Int = 0) -> String {
+        guard let time else { return "" }
+        let day = 86_400
+        let seconds = ((time.seconds + offset) % day + day) % day
+        return String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
     }
-    
-    public func constructValidityPattern(from calendarDates: [CalendarDate]) -> ValidityPattern {
-        let formattedDates = calendarDates.map { $0.date.ISO8601Format() }.joined(separator: ", ")
-        return ValidityPattern(beginningDate: formattedDates, days: "Custom Dates")
-    }
-    
-    // Méthode pour créer un objet VehicleJourneys à partir d'une liste de VehicleJourney et du contenu du fichier GTFS
-    public func createVehicleJourney(from trip: Trip, with feed: Feed, calendarDates: [CalendarDate]) -> VehicleJourney {
-        let stopTimes = feed.stopTimes?.filter { $0.tripID == trip.tripID } ?? []
-        let validDates = calendarDates.filter { $0.serviceID == trip.serviceID }
-        let validityPattern = constructValidityPattern(from: validDates)
-        let vehicleDates = createVehicleCalendar(from: calendarDates, serviceID: trip.serviceID)
-        
-        let vehicleStopTimes = stopTimes.map { stopTime in
-            createVehicleStopTime(from: stopTime, trip: trip, feed: feed)
-        }
-        
-        return VehicleJourney(
-            id: trip.tripID,
-            name: trip.headSign ?? "",
-            journeyPattern: JourneyPattern(id: trip.tripID, name: trip.headSign ?? ""),
-            stopTimes: vehicleStopTimes,
-            codes: [Code(type: .source, value: "GTFS")],
-            validityPattern: validityPattern,
-            calendars: vehicleDates,
-            trip: JourneyPattern(id: trip.tripID, name: trip.headSign ?? ""),
-            disruptions: [],
-            headsign: trip.headSign ?? ""
+
+    private func constructValidityPattern(from calendarDates: [CalendarDate]) -> ValidityPattern {
+        ValidityPattern(
+            beginningDate: calendarDates.map { "\($0.date.isoDate)T00:00:00Z" }.joined(separator: ", "),
+            days: "Custom Dates"
         )
     }
 }
 
 extension VehicleJourneyHelper {
-    func createVehicleCalendar(from calendarDates: [CalendarDate], serviceID: String) -> [VehicleCalendar] {
-        let serviceCalendarDates = calendarDates.filter { $0.serviceID == serviceID }
-        
-        // Grouper les dates par mois
-        let groupedDates = Dictionary(grouping: serviceCalendarDates) { date -> String in
-            let dateFormatter = DateFormatter()
-            dateFormatter.dateFormat = "yyyy-MM"
-            return dateFormatter.string(from: date.date)
-        }
-        
-        return groupedDates.map { month, dates in
-            let exceptions = dates.map { date -> Exception in
-                let dateFormatter = DateFormatter()
-                dateFormatter.dateFormat = "yyyy-MM-dd"
-                return Exception(
-                    datetime: dateFormatter.string(from: date.date),
-                    type: date.exceptionType == 1 ? .add : .remove
-                )
-            }
-            
-            let sortedDates = dates.map { $0.date }.sorted()
-            let dateFormatter = DateFormatter()
-            dateFormatter.dateFormat = "yyyy-MM-dd"
-            
-            let activePeriod = ActivePeriod(
-                begin: dateFormatter.string(from: sortedDates.first!),
-                end: dateFormatter.string(from: sortedDates.last!)
-            )
-            
-            return VehicleCalendar(
-                weekPattern: createWeekPattern(from: dates),
-                exceptions: exceptions,
-                activePeriods: [activePeriod]
-            )
-        }
-    }
-    
-    private func createWeekPattern(from dates: [CalendarDate]) -> WeekPattern {
-        let calendar = Calendar.current
-        var weekdayCounts = [Int: Int]()
-        
-        dates.forEach { date in
-            let weekday = calendar.component(.weekday, from: date.date)
-            weekdayCounts[weekday, default: 0] += 1
-        }
-        
-        return WeekPattern(
-            monday: weekdayCounts[2, default: 0] > 0,
-            tuesday: weekdayCounts[3, default: 0] > 0,
-            wednesday: weekdayCounts[4, default: 0] > 0,
-            thursday: weekdayCounts[5, default: 0] > 0,
-            friday: weekdayCounts[6, default: 0] > 0,
-            saturday: weekdayCounts[7, default: 0] > 0,
-            sunday: weekdayCounts[1, default: 0] > 0
-        )
-    }
-}
-
-extension VehicleJourneyHelper {
-    public func createVehicleJourneys(from vehicleJourneys: [VehicleJourney], agencies: LocomoSwift.Agencies) -> VehicleJourneys {
+    func createVehicleJourneys(from vehicleJourneys: [VehicleJourney], agencies: Agencies) -> VehicleJourneys {
         return VehicleJourneys(
             pagination: Pagination(
                 totalResult: vehicleJourneys.count,
@@ -170,7 +96,7 @@ extension VehicleJourneyHelper {
                 itemsPerPage: vehicleJourneys.count,
                 itemsOnPage: vehicleJourneys.count
             ),
-            feedPublishers: agencies.agencies.map { agency in
+            feedPublishers: agencies.map { agency in
                 FeedPublisher(
                     id: agency.agencyID ?? "unknown",
                     name: agency.name,

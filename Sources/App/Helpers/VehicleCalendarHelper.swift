@@ -8,86 +8,43 @@
 import Foundation
 import LocomoSwift
 
-/// A helper struct for creating and managing vehicle calendars
+/// A helper struct for creating vehicle calendars
 struct VehicleCalendarHelper {
-    /// Creates vehicle calendars from calendar dates for a specific service
-    /// - Parameters:
-    ///   - calendarDates: Array of calendar dates to process
-    ///   - serviceID: The service ID to filter dates for
-    /// - Returns: Array of VehicleCalendar objects grouped by month
-    static func createVehicleCalendars(from calendarDates: [CalendarDate],
-                                     serviceID: String) -> [VehicleCalendar] {
-        let serviceCalendarDates = calendarDates.filter { $0.serviceID == serviceID }
-        return groupAndCreateCalendars(from: serviceCalendarDates)
+    /// Creates one calendar per month, in order.
+    /// - Parameter dates: The calendar dates of one service
+    static func createVehicleCalendars(from dates: [CalendarDate]) -> [VehicleCalendar] {
+        Dictionary(grouping: dates) { $0.date.year * 100 + $0.date.month }
+            .sorted { $0.key < $1.key }
+            .map { createCalendar(from: $0.value) }
     }
-    
-    /// Groups dates by month and creates calendar objects
-    private static func groupAndCreateCalendars(
-        from dates: [CalendarDate]
-    ) -> [VehicleCalendar] {
-        let groupedDates = groupDatesByMonth(dates)
-        return groupedDates.map(createCalendarForMonth)
-    }
-    
-    /// Groups calendar dates by month
-    private static func groupDatesByMonth(
-        _ dates: [CalendarDate]
-    ) -> [String: [CalendarDate]] {
-        Dictionary(grouping: dates) { date -> String in
-            date.date.formatAsYearMonth()
-        }
-    }
-    
-    /// Creates a VehicleCalendar for a specific month
-    private static func createCalendarForMonth(
-        month: String,
-        dates: [CalendarDate]
-    ) -> VehicleCalendar {
-        VehicleCalendar(
-            weekPattern: createWeekPattern(from: dates),
-            exceptions: createExceptions(from: dates),
-            activePeriods: [createActivePeriod(forMonth: month, dates: dates)]
+
+    /// Creates the calendar of a month
+    private static func createCalendar(from dates: [CalendarDate]) -> VehicleCalendar {
+        let days = dates.map { $0.date.isoDate }
+        let weekdays = Set(dates.map(\.date.weekday))
+        return VehicleCalendar(
+            weekPattern: WeekPattern(
+                monday: weekdays.contains(.monday),
+                tuesday: weekdays.contains(.tuesday),
+                wednesday: weekdays.contains(.wednesday),
+                thursday: weekdays.contains(.thursday),
+                friday: weekdays.contains(.friday),
+                saturday: weekdays.contains(.saturday),
+                sunday: weekdays.contains(.sunday)
+            ),
+            exceptions: zip(dates, days).map { date, day in
+                Exception(datetime: day, type: date.exceptionType == .added ? .add : .remove)
+            },
+            // `yyyy-MM-dd` sorts like the dates themselves.
+            activePeriods: [ActivePeriod(begin: days.min()!, end: days.max()!)]
         )
     }
-    
-    /// Creates a week pattern based on the dates provided
-    private static func createWeekPattern(from dates: [CalendarDate]) -> WeekPattern {
-        let calendar = Calendar.current
-        var weekdayCounts = [Int: Int]()
-        
-        dates.forEach { date in
-            let weekday = calendar.component(.weekday, from: date.date)
-            weekdayCounts[weekday, default: 0] += 1
-        }
-        
-        return WeekPattern(
-            monday: weekdayCounts[2, default: 0] > 0,
-            tuesday: weekdayCounts[3, default: 0] > 0,
-            wednesday: weekdayCounts[4, default: 0] > 0,
-            thursday: weekdayCounts[5, default: 0] > 0,
-            friday: weekdayCounts[6, default: 0] > 0,
-            saturday: weekdayCounts[7, default: 0] > 0,
-            sunday: weekdayCounts[1, default: 0] > 0
-        )
-    }
-    
-    /// Creates exceptions from calendar dates
-    private static func createExceptions(from dates: [CalendarDate]) -> [Exception] {
-        dates.map { date in
-            return Exception(
-                datetime: DateFormatters.fullDate.string(from: date.date),
-                type: date.exceptionType == 1 ? .add : .remove
-            )
-        }
-    }
-    
-    /// Creates an active period for the given month and dates
-    private static func createActivePeriod(forMonth month: String, dates: [CalendarDate]) -> ActivePeriod {
-        let sortedDates = dates.map { $0.date }.sorted()
-        
-        return ActivePeriod(
-            begin: DateFormatters.fullDate.string(from: sortedDates.first!),
-            end: DateFormatters.fullDate.string(from: sortedDates.last!)
-        )
+}
+
+extension ServiceDate {
+    /// The date as `yyyy-MM-dd`.
+    var isoDate: String {
+        let digits = description
+        return "\(digits.prefix(4))-\(digits.dropFirst(4).prefix(2))-\(digits.suffix(2))"
     }
 }

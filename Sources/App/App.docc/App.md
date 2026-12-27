@@ -4,7 +4,7 @@ Backend HTTP service that aggregates GTFS Static and GTFS Realtime v2.0 feeds fr
 
 ## Overview
 
-RailMapAPI is a [Vapor 4](https://vapor.codes) application that powers the [RailMap iOS app](https://github.com/RailMapiOS). It exposes a unified JSON API over multiple transit operators (SNCF, SBB, TaM Montpellier, …), caches their static GTFS catalogues in SQLite, and decodes realtime protobuf payloads on the fly.
+RailMapAPI is a [Vapor 4](https://vapor.codes) application that powers the [RailMap iOS app](https://github.com/RailMapiOS). It exposes a unified JSON API over multiple transit operators (SNCF, SBB, TaM Montpellier, …), keeps their static GTFS catalogues in memory, and decodes realtime protobuf payloads on the fly.
 
 The heavy lifting — CSV parsing, ZIP extraction, protobuf decoding, locale resolution — lives in [LocomoSwift](https://swiftpackageindex.com/RailMapiOS/LocomoSwift). RailMapAPI focuses on:
 

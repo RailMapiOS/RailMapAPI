@@ -13,7 +13,7 @@ Built on **Vapor 4**, powered by [LocomoSwift](https://github.com/RailMapiOS/Loc
 ## What it does
 
 - **Aggregates multiple operators** — SNCF (TER, TGV, Intercités), Breizhgo, SBB/CFF/FFS, TaM Montpellier — all behind a single `?source=…` query parameter.
-- **Caches static feeds** — GTFS ZIPs are downloaded once per refresh window, persisted in SQLite, and shared across requests via `FeedManager`.
+- **Caches static feeds** — GTFS ZIPs are downloaded once per refresh window, kept in memory, and shared across requests via `FeedManager`.
 - **Streams realtime updates** — TripUpdates, VehiclePositions, ServiceAlerts, and realtime Shapes are decoded on the fly with TTL-based caching.
 - **Resolves trips by train number** — Looks up `trip_short_name` across one or many sources to map a train number to its route, agency, headsign, and shape.
 - **Builds shapes with fallback chain** — GTFS `shapes.txt` → signal.eu.org OSRM (European rail) → Overpass API → straight stop-to-stop lines.
@@ -98,6 +98,7 @@ Environment variables are read from `.env` (see `.env.example`):
 |--------------------|----------|-----------------------------------------------------------------------------|
 | `API_AUTH_TOKENS`  | Yes      | Comma-separated list of valid Bearer tokens. Multiple tokens enable zero-downtime rotation. |
 | `LOG_LEVEL`        | No       | Vapor log level (`trace`, `debug`, `info`, `notice`, `warning`, `error`). Defaults to `debug`. |
+| `SNCB_PARTNER_KEY` | No       | Key of the Belgian open data portal. Without it, the source `sncb` is not available. |
 
 If `API_AUTH_TOKENS` is empty or unset, the API **refuses all traffic** (fail-closed) so an unauthenticated server can never accidentally ship.
 
@@ -143,7 +144,7 @@ Generate tokens with `openssl rand -base64 32` or `uuidgen`.
               └─────────────────┘
 ```
 
-- **`FeedManager`** — Coalesces concurrent requests for the same static feed; persists parsed GTFS records in SQLite via Fluent migrations.
+- **`FeedManager`** — Coalesces concurrent requests for the same static feed; keeps parsed feeds in memory, indexed by trip, route, and stop.
 - **`RealtimeManager`** — Decodes protobuf payloads with the configured `FeedMessageDecoding`, caches by `(source, feedType)` with the source's `realtimeCacheTTL`.
 - **`DataSourceRegistry`** — Holds the catalogue of operators. Defaults ship from LocomoSwift (`DataSource.sncfTER`, `.sncfTGV`, `.sncfIntercites`, `.breizhgoTER`, `.sbb`, `.tamMontpellier`).
 - **`APIKeyMiddleware`** — Bearer-token gate on every non-public route.
@@ -162,11 +163,11 @@ let myOperator = DataSource(
     realtimeFeeds: [
         .tripUpdates: URL(string: "https://example.com/rt/trip-updates.pb")!
     ],
-    authentication: .bearerToken("…"),
+    authentication: .bearerToken(Environment.get("MY_OPERATOR_KEY") ?? ""), // Never write a key in the code
     realtimeCacheTTL: 60
 )
 
-let registry = DataSourceRegistry(sources: DataSourceRegistry.default.allSources + [myOperator])
+let registry = DataSourceRegistry(sources: DataSourceRegistry.configured(logger: app.logger).allSources + [myOperator])
 ```
 
 See LocomoSwift's [DataSourceConfiguration](https://swiftpackageindex.com/RailMapiOS/LocomoSwift/documentation/locomoswiftgtfs) docs for authentication helpers and refresh strategies.
@@ -202,8 +203,7 @@ For production, terminate TLS with a reverse proxy (Caddy, nginx, Traefik) in fr
 
 - **Swift** 6.2 with strict concurrency
 - **Vapor** 4
-- **Fluent** + **FluentSQLite** (persistent feed cache)
-- **LocomoSwift** ≥ 1.3.1 (GTFS Static + GTFS-RT v2.0 parser)
+- **LocomoSwift** 2.0 (GTFS Static + GTFS-RT v2.0 parser)
 - **SwiftProtobuf** (realtime decoding)
 - **ZIPFoundation** (GTFS ZIP extraction)
 - **swift-nio** (custom executors)

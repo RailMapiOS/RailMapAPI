@@ -19,8 +19,8 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
         let source = try resolveSource(req, registry: registry)
 
         async let updatesTask = realtimeManager.fetchTripUpdates(from: source)
-        async let feedTask: Feed? = source.hasStaticFeed
-            ? (try? await feedManager.getFeed(for: source, on: req.db))
+        async let feedTask: StaticFeed? = source.hasStaticFeed
+            ? (try? await feedManager.getFeed(for: source))
             : nil
         let (updates, feed) = try await (updatesTask, feedTask)
         let resolver = platformResolver(feed: feed)
@@ -48,8 +48,8 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
         }
 
         async let updatesTask = realtimeManager.fetchTripUpdates(from: source)
-        async let feedTask: Feed? = source.hasStaticFeed
-            ? (try? await feedManager.getFeed(for: source, on: req.db))
+        async let feedTask: StaticFeed? = source.hasStaticFeed
+            ? (try? await feedManager.getFeed(for: source))
             : nil
         let (updates, feed) = try await (updatesTask, feedTask)
         let resolver = platformResolver(feed: feed)
@@ -60,17 +60,11 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
         }
 
         // 2) Fallback by `trip_short_name`
-        if let feed,
-           let staticTrips = feed.trips?.trips,
-           let staticTrip = staticTrips.first(where: { $0.tripID == tripID }),
-           let trainNumber = staticTrip.shortName,
+        if let index = feed?.index,
+           let trainNumber = index.trip(tripID)?.shortName,
            !trainNumber.isEmpty {
-            let tripsByID = Dictionary(
-                uniqueKeysWithValues: staticTrips.map { ($0.tripID, $0) }
-            )
             if let fallback = updates.first(where: { rt in
-                guard let id = rt.tripID else { return false }
-                return tripsByID[id]?.shortName == trainNumber
+                rt.tripID.flatMap(index.trip)?.shortName == trainNumber
             }) {
                 req.logger.info("[trip-updates] Fallback match: \(tripID) → \(fallback.tripID ?? "?") via trip_short_name=\(trainNumber)")
                 return TripUpdateDTO(from: fallback, platformResolver: resolver)
@@ -131,8 +125,8 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
         let feedType = try resolveFeedType(req)
 
         async let feedTask = realtimeManager.fetchFeed(from: source, feedType: feedType)
-        async let staticFeedTask: Feed? = source.hasStaticFeed
-            ? (try? await feedManager.getFeed(for: source, on: req.db))
+        async let staticFeedTask: StaticFeed? = source.hasStaticFeed
+            ? (try? await feedManager.getFeed(for: source))
             : nil
         let (feed, staticFeed) = try await (feedTask, staticFeedTask)
         let resolver = platformResolver(feed: staticFeed)
@@ -175,16 +169,12 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
 /// GTFS-RT. They redirect `stop_id` from the parent `stop_area` to a child
 /// stop carrying the platform_code. So a lookup by RT `stopID` against the
 /// static stops table reveals the announced platform when one exists.
-private func platformResolver(feed: Feed?) -> (String) -> String? {
-    guard let stops = feed?.stops?.stops else { return { _ in nil } }
-    let byID = Dictionary(
-        stops.compactMap { stop -> (String, String)? in
-            guard let code = stop.platformCode, !code.isEmpty else { return nil }
-            return (stop.stopID, code)
-        },
-        uniquingKeysWith: { first, _ in first }
-    )
-    return { stopID in byID[stopID] }
+private func platformResolver(feed: StaticFeed?) -> (String) -> String? {
+    guard let index = feed?.index else { return { _ in nil } }
+    return { stopID in
+        guard let code = index.stop(stopID)?.platformCode, !code.isEmpty else { return nil }
+        return code
+    }
 }
 
 /// Résout la DataSource depuis le query param `?source=`

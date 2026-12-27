@@ -423,15 +423,14 @@ plafond de 100 s de Cloudflare rendrait le préchauffage impossible.
   c'est du NVMe, et le data-root Docker y est déjà — mais la marge l'est.
   Surveiller `df -h /mnt/ssd` : un disque plein, c'est le build qui échoue et le
   démon Docker qui se bloque.
-- **Pas de volume pour `db.sqlite`, volontairement.** La base vit dans la couche
-  éphémère du conteneur et repart de zéro à chaque `docker compose up`. C'est
-  cohérent avec l'état du code : `FeedManager.getFeed` **contourne le rechargement
-  SQLite** (correctif A, cf. commentaire à `Sources/App/FeedManager.swift:52`), donc
-  persister la base n'éviterait pas la ré-ingestion — elle ne ferait que remplir le
-  disque. Conséquence pratique : **tout redémarrage du conteneur repart sur un
-  cache froid**, ~3 min 20 d'ingestion avant que les tracés soient bons. À ne pas
-  faire pendant la beta. Le jour où le correctif B atterrit, ajouter un bind mount
-  vers `/mnt/ssd/railmap/` deviendra utile.
+- **Pas de base de données, donc pas de volume.** Les horaires vivent en mémoire :
+  SQLite était rempli à chaque chargement sans jamais être relu, et c'est ce qui
+  prenait l'essentiel des 196 s mesurées en août. Un redémarrage du conteneur
+  repart toujours sur un cache froid, mais recharger la SNCF ne prend plus que
+  quelques secondes (0,7 s sur un Mac M2 ; à remesurer sur le Pi).
+- **Clé SNCB.** Elle n'est plus dans le code. Ajouter `SNCB_PARTNER_KEY=…` au
+  `.env` du Pi, sinon la source `sncb` n'est pas proposée. L'ancienne clé reste
+  lisible dans l'historique Git public : en générer une nouvelle.
 - **Reboot du Pi** : `restart: unless-stopped` sur le conteneur +
   `systemctl enable cloudflared` couvrent le cas. Tester un `sudo reboot` et
   revérifier `/hello` avant d'ouvrir la beta.
