@@ -22,6 +22,10 @@ struct StaticFeed: Sendable {
     let tripsByShortName: [String: [Trip]]
     let calendarsByService: [String: ServiceCalendar]
     let calendarDatesByService: [String: [CalendarDate]]
+    /// The stations where trains stop, by name.
+    let stations: [Station]
+    /// The stops that make up a station: its platforms, or the station itself.
+    let stopsByStation: [String: [String]]
 
     init(_ feed: Feed) {
         agencies = feed.agencies
@@ -33,6 +37,7 @@ struct StaticFeed: Sendable {
         tripsByShortName = Dictionary(grouping: feed.trips.lazy.filter { $0.shortName != nil }, by: { $0.shortName! })
         calendarsByService = Dictionary(feed.serviceCalendars.map { ($0.serviceID, $0) }, uniquingKeysWith: { first, _ in first })
         calendarDatesByService = Dictionary(grouping: feed.calendarDates, by: \.serviceID)
+        (stations, stopsByStation) = Station.all(in: feed)
     }
 }
 

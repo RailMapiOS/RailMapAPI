@@ -31,18 +31,71 @@ Lists every configured DataSource — both static and realtime — with metadata
 }
 ```
 
-## GET /stop/:headsign
+## GET /stations
 
-Returns every vehicle journey serving the given headsign for the requested source.
+Finds stations by name. The platforms of a station are a single result, as are stops with the same name and position. Capitals, accents and hyphens are ignored, and stations where no train stops are left out.
 
-**Query:** `?source=<id>` (default `sncf-ter`).
+**Query:** `?source=<id>` (default `sncf-ter`), `q` (required), `limit` (1 to 200, default 20).
 
-**Response:** `VehicleJourneys` — a list of journeys with their stop sequence, calendar dates, and agency info. Cached in-memory per `(source, headsign)` for the lifetime of the process.
+```json
+{ "stations": [{ "id": "EDINBUR", "name": "EDINBURGH", "lat": 55.952, "lon": -3.189 }] }
+```
+
+**Errors:** `400` — Unknown source, or no `q`.
+
+## GET /stations/:id/departures
+
+Lists the trains that passengers can board at a station, in order. Only the stop times of that station are read. Ask for the whole journey with `/trips/:tripID`.
+
+`:id` is the id of a station, or of any of its stops.
+
+**Query:**
+
+- `source` — Default `sncf-ter`.
+- `date` — Required. The day of the calendar, such as `2027-01-13`.
+- `from` — Leaves out the trains before this time, such as `09:00`.
+- `to` — The id of a station: keeps the trains that stop there later.
+- `limit` — 1 to 200, default 50.
+
+```json
+{
+  "timezone": "Europe/London",
+  "departures": [
+    {
+      "trip_id": "L18516_ae04d913",
+      "train_number": "1S11",
+      "operator": "LONDON NORTH EASTERN RAILWAY",
+      "destination": "ABERDEEN",
+      "service_date": "2027-01-13",
+      "departure_time": "10:03:00",
+      "arrival_time": "14:32:00"
+    }
+  ]
+}
+```
+
+`service_date` is the day of the timetable: the day before `date` for a train that leaves its origin before midnight. `arrival_time` is given with `to`, and `platform` when the feed has it.
+
+**Errors:** `400` — Invalid parameter. `404` — Unknown station.
+
+## GET /trips/:tripID
+
+Returns one journey, in the same format as `/stop/:number`.
+
+**Errors:** `400` — Unknown source. `404` — Unknown trip.
+
+## GET /stop/:number
+
+Returns the vehicle journeys with a train number, whether the feed keeps it in `trip_headsign` (SNCF) or in `trip_short_name` (National Rail, Renfe).
+
+**Query:** `?source=<id>` (default `sncf-ter`), `date` (optional, such as `2027-01-13`: keeps the journeys that run on that day).
+
+**Response:** `VehicleJourneys` — a list of journeys with their stop sequence, calendar dates, `train_number`, `operator` and `timezone`.
 
 **Errors:**
 
-- `400` — Unknown or static-less source.
-- `404` — No trips match the headsign.
+- `400` — Unknown or static-less source, or invalid date.
+- `404` — No journey matches.
 
 ## GET /train/:trainNumber
 

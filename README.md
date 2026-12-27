@@ -35,7 +35,10 @@ All endpoints (except `/hello`) require `Authorization: Bearer <token>` — see 
 
 | Method | Path                              | Description                                                           |
 |--------|-----------------------------------|-----------------------------------------------------------------------|
-| GET    | `/stop/:headsign?source=…`        | All vehicle journeys serving the given headsign.                      |
+| GET    | `/stations?source=…&q=…`          | Stations whose name has a word that starts with `q`.                  |
+| GET    | `/stations/:id/departures?source=…&date=…` | Trains that leave a station on a day, with optional `from`, `to` and `limit`. |
+| GET    | `/trips/:tripID?source=…`         | One vehicle journey.                                                  |
+| GET    | `/stop/:number?source=…&date=…`   | Vehicle journeys with a train number. `date` is optional.             |
 | GET    | `/train/:trainNumber?source=…`    | Resolves a train number (`trip_short_name`) to its route, agency, headsign. Searches the feeds in memory if `source` is omitted. |
 | GET    | `/train/:trainNumber/shape?source=…` | Polyline (GeoJSON `LineString`) for a train trip, with fallback chain. |
 
@@ -99,6 +102,7 @@ Environment variables are read from `.env` (see `.env.example`):
 | `API_AUTH_TOKENS`  | Yes      | Comma-separated list of valid Bearer tokens. Multiple tokens enable zero-downtime rotation. |
 | `LOG_LEVEL`        | No       | Vapor log level (`trace`, `debug`, `info`, `notice`, `warning`, `error`). Defaults to `debug`. |
 | `SNCB_PARTNER_KEY` | No       | Key of the Belgian open data portal. Without it, the source `sncb` is not available. |
+| `NATIONAL_RAIL_FEED` | No     | Path of the schedules of Great Britain, made by `Scripts/filter-national-rail.py`. Without it, the source `national-rail` is not available. |
 | `ENABLE_LARGE_SOURCES` | No | `true` adds the sources `sbb` and `db`, which need more than 3 GB of memory. |
 
 If `API_AUTH_TOKENS` is empty or unset, the API **refuses all traffic** (fail-closed) so an unauthenticated server can never accidentally ship.

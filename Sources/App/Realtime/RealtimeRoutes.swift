@@ -59,8 +59,9 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
             return TripUpdateDTO(from: exact, platformResolver: resolver)
         }
 
-        // 2) Fallback by `trip_short_name`
-        if let index = feed?.index,
+        // 2) Fallback by `trip_short_name`, unless it could be another train
+        if source.hasUniqueTrainNumbers,
+           let index = feed?.index,
            let trainNumber = index.trip(tripID)?.shortName,
            !trainNumber.isEmpty {
             if let fallback = updates.first(where: { rt in

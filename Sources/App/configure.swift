@@ -7,9 +7,9 @@ public func configure(_ app: Application) async throws {
     // app.middleware.use(FileMiddleware(publicDirectory: app.directory.publicDirectory))
 
     // Initialize shared services (singletons)
-    let feedManager = FeedManager(logger: app.logger)
-    let realtimeFeeds = RealtimeFeeds()
     let registry = DataSourceRegistry.configured(logger: app.logger)
+    let feedManager = FeedManager(logger: app.logger, maxStopTimes: registry.maxStopTimes)
+    let realtimeFeeds = RealtimeFeeds()
 
     try routes(app, feedManager: feedManager, realtimeFeeds: realtimeFeeds, registry: registry)
 }
