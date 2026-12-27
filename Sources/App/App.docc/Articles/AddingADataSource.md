@@ -65,9 +65,9 @@ public func configure(_ app: Application) async throws {
     )
 
     let feedManager = FeedManager(logger: app.logger)
-    let realtimeManager = RealtimeManager()
+    let realtimeFeeds = RealtimeFeeds()
 
-    try routes(app, feedManager: feedManager, realtimeManager: realtimeManager, registry: registry)
+    try routes(app, feedManager: feedManager, realtimeFeeds: realtimeFeeds, registry: registry)
 }
 ```
 

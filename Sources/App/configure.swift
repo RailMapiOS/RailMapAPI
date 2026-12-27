@@ -8,8 +8,8 @@ public func configure(_ app: Application) async throws {
 
     // Initialize shared services (singletons)
     let feedManager = FeedManager(logger: app.logger)
-    let realtimeManager = RealtimeManager()
+    let realtimeFeeds = RealtimeFeeds()
     let registry = DataSourceRegistry.configured(logger: app.logger)
 
-    try routes(app, feedManager: feedManager, realtimeManager: realtimeManager, registry: registry)
+    try routes(app, feedManager: feedManager, realtimeFeeds: realtimeFeeds, registry: registry)
 }

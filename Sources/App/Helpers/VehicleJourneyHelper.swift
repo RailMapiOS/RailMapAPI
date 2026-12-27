@@ -25,7 +25,9 @@ struct VehicleJourneyHelper: Sendable {
             },
             codes: [Code(type: .source, value: "GTFS")],
             validityPattern: constructValidityPattern(from: calendarDates),
-            calendars: VehicleCalendarHelper.createVehicleCalendars(from: calendarDates),
+            calendars: VehicleCalendarHelper.createVehicleCalendars(
+                from: feed.calendarsByService[trip.serviceID], exceptions: calendarDates
+            ),
             trip: JourneyPattern(id: trip.tripID, name: name),
             disruptions: [],
             headsign: name
@@ -55,8 +57,8 @@ struct VehicleJourneyHelper: Sendable {
                 codes: [Code(type: .gtfsStopCode, value: stopTime.stopID)],
                 label: name,
                 coord: Coord(
-                    lon: stop?.longitude?.formatted() ?? "0.0",
-                    lat: stop?.latitude?.formatted() ?? "0.0"
+                    lon: stop?.longitude.map(Self.coordinate) ?? "0.0",
+                    lat: stop?.latitude.map(Self.coordinate) ?? "0.0"
                 ),
                 links: [],
                 equipments: []
@@ -65,6 +67,11 @@ struct VehicleJourneyHelper: Sendable {
             dropOffAllowed: stopTime.dropOffType == .regular,
             skippedStop: false
         )
+    }
+
+    /// Writes a coordinate with a decimal point, whatever the language of the server.
+    private static func coordinate(_ value: Double) -> String {
+        value.formatted(.number.locale(Locale(identifier: "en_US_POSIX")))
     }
 
     /// 2000-01-01

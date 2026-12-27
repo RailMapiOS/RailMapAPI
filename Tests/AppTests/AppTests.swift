@@ -13,7 +13,7 @@ final class AppTests: XCTestCase {
         try Self.writeFeed(to: folder)
         let source = DataSource(identifier: "test", displayName: "Test", staticFeedURL: folder, staticRefreshInterval: 3600)
         try routes(
-            app, feedManager: FeedManager(logger: app.logger), realtimeManager: RealtimeManager(),
+            app, feedManager: FeedManager(logger: app.logger), realtimeFeeds: RealtimeFeeds(),
             registry: DataSourceRegistry(sources: [source])
         )
     }
@@ -30,7 +30,8 @@ final class AppTests: XCTestCase {
             "agency": "agency_id,agency_name,agency_url,agency_timezone\nA,Rail,https://rail.fr/fr,Europe/Paris",
             "routes": "route_id,agency_id,route_short_name,route_long_name,route_type\nR,A,TER,Rennes - Brest,2",
             "stops": "stop_id,stop_name,stop_lat,stop_lon\nS1,Rennes,48.1035,-1.6723\nS2,Brest,48.388,-4.48",
-            "trips": "route_id,service_id,trip_id,trip_headsign,trip_short_name,direction_id,shape_id\nR,D,T1,8601,8601,1,P\nR,D,T2,8699,8699,0,",
+            "trips": "route_id,service_id,trip_id,trip_headsign,trip_short_name,direction_id,shape_id\nR,D,T1,8601,8601,1,P\nR,D,T2,8699,8699,0,\nR,W,T3,8700,8700,0,",
+            "calendar": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,1,1,1,1,1,0,0,20270101,20270331",
             "stop_times": """
             trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
             T1,08:00:00,08:05:00,S1,1,0,1
@@ -38,7 +39,7 @@ final class AppTests: XCTestCase {
             T2,23:30:00,23:30:00,S1,1,0,1
             T2,25:30:00,25:30:00,S2,2,1,0
             """,
-            "calendar_dates": "service_id,date,exception_type\nD,20270202,1\nD,20270131,1\nD,20270201,2",
+            "calendar_dates": "service_id,date,exception_type\nD,20270202,1\nD,20270131,1\nD,20270201,2\nW,20270202,2",
             "shapes": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nP,48.1,-1.6,1\nP,48.3,-4.4,2",
         ]
         for (name, content) in files {
@@ -79,6 +80,7 @@ final class AppTests: XCTestCase {
         XCTAssertEqual([stop.arrivalTime, stop.departureTime], ["08:00:00", "08:05:00"])
         XCTAssertEqual([stop.utcArrivalTime, stop.utcDepartureTime], ["07:00:00", "07:05:00"])
         XCTAssertEqual(stop.stopPoint.name, "Rennes")
+        XCTAssertEqual([stop.stopPoint.coord.lat, stop.stopPoint.coord.lon], ["48.1035", "-1.6723"])
         XCTAssertTrue(stop.pickupAllowed)
         XCTAssertFalse(stop.dropOffAllowed)
         XCTAssertEqual(journey.stopTimes.map(\.headsign), ["8601", "8601"])
@@ -90,9 +92,20 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(journey.calendars.map(\.activePeriods[0].begin), ["2027-01-31", "2027-02-01"])
         XCTAssertEqual(journey.calendars.map(\.activePeriods[0].end), ["2027-01-31", "2027-02-02"])
         XCTAssertEqual(journey.calendars[1].exceptions?.map(\.type), [.add, .remove])
-        XCTAssertTrue(journey.calendars[0].weekPattern.sunday)
-        XCTAssertFalse(journey.calendars[0].weekPattern.monday)
-        XCTAssertTrue(journey.calendars[1].weekPattern.monday)
+        // Clients would add each day that matches the pattern.
+        XCTAssertFalse(journey.calendars[0].weekPattern.sunday)
+        XCTAssertFalse(journey.calendars[1].weekPattern.tuesday)
+    }
+
+    func testWeeklyCalendar() async throws {
+        let journey = try await get("stop/8700?source=test", as: VehicleJourneys.self).vehicleJourneys[0]
+        XCTAssertEqual(journey.calendars.count, 1)
+        XCTAssertTrue(journey.calendars[0].weekPattern.monday)
+        XCTAssertFalse(journey.calendars[0].weekPattern.saturday)
+        XCTAssertEqual(journey.calendars[0].activePeriods[0].begin, "2027-01-01")
+        XCTAssertEqual(journey.calendars[0].activePeriods[0].end, "2027-03-31")
+        XCTAssertEqual(journey.calendars[0].exceptions?.map(\.datetime), ["2027-02-02"])
+        XCTAssertEqual(journey.calendars[0].exceptions?.map(\.type), [.remove])
     }
 
     func testTimesPastMidnight() async throws {
@@ -109,6 +122,12 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(train.direction, "1")
     }
 
+    func testTrainInfoWithoutSource() async throws {
+        _ = try await get("stop/8601?source=test", as: VehicleJourneys.self)
+        let train = try await get("train/8601", as: TrainInfoResponse.self)
+        XCTAssertEqual(train.results.map(\.source), ["test"])
+    }
+
     func testShape() async throws {
         let shape = try await get("train/8601/shape?source=test", as: TrainShapeResponse.self)
         XCTAssertEqual(shape.shapeSource, "gtfs")
@@ -119,6 +138,18 @@ final class AppTests: XCTestCase {
         try await app.test(.GET, "stop/none?source=test", headers: ["Authorization": "Bearer test"]) { response async in
             XCTAssertEqual(response.status, .notFound)
         }
+    }
+
+    func testSourcesTooLargeForTheServer() throws {
+        unsetenv("ENABLE_LARGE_SOURCES")
+        let registry = DataSourceRegistry.configured(logger: app.logger)
+        XCTAssertNil(registry.source(for: "sbb"))
+        XCTAssertNil(registry.source(for: "db"))
+        setenv("ENABLE_LARGE_SOURCES", "true", 1)
+        defer { unsetenv("ENABLE_LARGE_SOURCES") }
+        let large = DataSourceRegistry.configured(logger: app.logger)
+        XCTAssertNotNil(large.source(for: "sbb"))
+        XCTAssertFalse(try XCTUnwrap(large.source(for: "db")).hasStaticFeed)
     }
 
     func testSourcesThatNeedAKey() {

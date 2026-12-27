@@ -133,8 +133,12 @@ Plafonner les ressources pour protéger Pi-hole et Zigbee2MQTT — ajouter dans
     deploy:
       resources:
         limits:
-          memory: 1g
+          memory: 2g
 ```
+
+Avec 1 Go, le serveur s'arrête quand Renfe Cercanías se recharge alors que tous
+les autres réseaux sont en mémoire : l'ancienne version reste servie pendant le
+chargement de la nouvelle. Le pic mesuré est de 1,2 Go.
 
 Vérifier que le port est bien sur la loopback et pas exposé au LAN :
 

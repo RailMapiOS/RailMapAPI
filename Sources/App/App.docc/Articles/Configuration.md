@@ -11,6 +11,7 @@ Configuration is read from `.env` at startup (see `.env.example`).
 | `API_AUTH_TOKENS`  | Yes      | —       | Comma-separated Bearer tokens. Whitespace around tokens is trimmed. Empty value fails closed.        |
 | `LOG_LEVEL`        | No       | `debug` | Vapor log level — one of `trace`, `debug`, `info`, `notice`, `warning`, `error`, `critical`.         |
 | `SNCB_PARTNER_KEY` | No       | —       | Key of the Belgian open data portal. Without it, the source `sncb` is not available.                 |
+| `ENABLE_LARGE_SOURCES` | No | — | `true` adds the sources `sbb` and `db`, which need more than 3 GB of memory. |
 
 If `API_AUTH_TOKENS` is empty or unset, every authenticated route returns `503 Service Unavailable` — the API refuses to serve traffic without a valid allowlist.
 

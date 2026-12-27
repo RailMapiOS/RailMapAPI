@@ -2,7 +2,7 @@ import Vapor
 import Foundation
 import LocomoSwift
 
-func routes(_ app: Application, feedManager: FeedManager, realtimeManager: RealtimeManager, registry: DataSourceRegistry) throws {
+func routes(_ app: Application, feedManager: FeedManager, realtimeFeeds: RealtimeFeeds, registry: DataSourceRegistry) throws {
     // Public health-check — kept open so liveness probes don't need a token.
     app.get("hello") { req async -> String in
         return "Hello, world!"
@@ -12,7 +12,7 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
     let api = app.grouped(APIKeyMiddleware())
 
     // Register GTFS Realtime routes
-    realtimeRoutes(api, feedManager: feedManager, realtimeManager: realtimeManager, registry: registry)
+    realtimeRoutes(api, feedManager: feedManager, realtimeFeeds: realtimeFeeds, registry: registry)
 
     let VJH = VehicleJourneyHelper()
 
@@ -51,10 +51,12 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
         )
     }
 
-    // GET /train/:trainNumber?source=sncf-ter  (source optional — searches all if omitted)
+    // GET /train/:trainNumber?source=sncf-ter  (source optional)
     //
     // Resolves the service type of a train from its number (trip_short_name in GTFS).
     // Returns route type, agency info, headsign, and the source it was found in.
+    // Without a source, searches the feeds in memory: loading them all for one
+    // request would take minutes, and more memory than the server has.
     api.get("train", ":trainNumber") { req async throws -> TrainInfoResponse in
         guard let trainNumber = req.parameters.get("trainNumber") else {
             throw Abort(.badRequest, reason: "Missing trainNumber parameter")
@@ -74,8 +76,11 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeManager: Realt
             }
             sourcesToSearch = [source]
         } else {
-            // Search all sources that have a static feed
-            sourcesToSearch = registry.allSources.filter { $0.hasStaticFeed }
+            var loaded: [DataSource] = []
+            for source in registry.allSources.sorted(by: { $0.identifier < $1.identifier }) where await feedManager.isLoaded(source) {
+                loaded.append(source)
+            }
+            sourcesToSearch = loaded.isEmpty ? registry.source(for: "sncf-ter").map { [$0] } ?? [] : loaded
         }
 
         // Search each source for matching trips
