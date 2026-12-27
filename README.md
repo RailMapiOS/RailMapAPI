@@ -12,7 +12,7 @@ Built on **Vapor 4**, powered by [LocomoSwift](https://github.com/RailMapiOS/Loc
 
 ## What it does
 
-- **Aggregates multiple operators** — SNCF (TER, TGV, Intercités), Breizhgo, SBB/CFF/FFS, TaM Montpellier — all behind a single `?source=…` query parameter.
+- **Aggregates multiple operators** — SNCF (TER, TGV, Intercités), Breizhgo, TaM Montpellier, Renfe, Trenitalia France, and SBB/CFF/FFS if enabled — all behind a single `?source=…` query parameter.
 - **Caches static feeds** — GTFS ZIPs are downloaded once per refresh window, kept in memory, and shared across requests via `FeedManager`.
 - **Streams realtime updates** — TripUpdates, VehiclePositions, ServiceAlerts, and realtime Shapes are decoded on the fly with TTL-based caching.
 - **Resolves trips by train number** — Looks up `trip_short_name` across one or many sources to map a train number to its route, agency, headsign, and shape.
@@ -36,7 +36,7 @@ All endpoints (except `/hello`) require `Authorization: Bearer <token>` — see 
 | Method | Path                              | Description                                                           |
 |--------|-----------------------------------|-----------------------------------------------------------------------|
 | GET    | `/stop/:headsign?source=…`        | All vehicle journeys serving the given headsign.                      |
-| GET    | `/train/:trainNumber?source=…`    | Resolves a train number (`trip_short_name`) to its route, agency, headsign. Searches every source if `source` is omitted. |
+| GET    | `/train/:trainNumber?source=…`    | Resolves a train number (`trip_short_name`) to its route, agency, headsign. Searches the feeds in memory if `source` is omitted. |
 | GET    | `/train/:trainNumber/shape?source=…` | Polyline (GeoJSON `LineString`) for a train trip, with fallback chain. |
 
 ### Realtime GTFS-RT
@@ -99,6 +99,7 @@ Environment variables are read from `.env` (see `.env.example`):
 | `API_AUTH_TOKENS`  | Yes      | Comma-separated list of valid Bearer tokens. Multiple tokens enable zero-downtime rotation. |
 | `LOG_LEVEL`        | No       | Vapor log level (`trace`, `debug`, `info`, `notice`, `warning`, `error`). Defaults to `debug`. |
 | `SNCB_PARTNER_KEY` | No       | Key of the Belgian open data portal. Without it, the source `sncb` is not available. |
+| `ENABLE_LARGE_SOURCES` | No | `true` adds the sources `sbb` and `db`, which need more than 3 GB of memory. |
 
 If `API_AUTH_TOKENS` is empty or unset, the API **refuses all traffic** (fail-closed) so an unauthenticated server can never accidentally ship.
 
@@ -144,8 +145,8 @@ Generate tokens with `openssl rand -base64 32` or `uuidgen`.
               └─────────────────┘
 ```
 
-- **`FeedManager`** — Coalesces concurrent requests for the same static feed; keeps parsed feeds in memory, indexed by trip, route, and stop.
-- **`RealtimeManager`** — Decodes protobuf payloads with the configured `FeedMessageDecoding`, caches by `(source, feedType)` with the source's `realtimeCacheTTL`.
+- **`FeedManager`** — Coalesces concurrent requests for the same static feed; keeps parsed feeds in memory, indexed by trip, route, and stop. An expired feed is served while the next one loads, and stays if the download fails. Beyond 3 million stop times, the least recently used feeds are dropped.
+- **`RealtimeManager`** — Decodes protobuf payloads with the configured `FeedMessageDecoding`, caches by `(source, feedType)` with the source's `realtimeCacheTTL`. `RealtimeFeeds` shares each download between simultaneous requests.
 - **`DataSourceRegistry`** — Holds the catalogue of operators. Defaults ship from LocomoSwift (`DataSource.sncfTER`, `.sncfTGV`, `.sncfIntercites`, `.breizhgoTER`, `.sbb`, `.tamMontpellier`).
 - **`APIKeyMiddleware`** — Bearer-token gate on every non-public route.
 - **`ShapeFallbackProvider`** — When a trip has no GTFS shape, queries OSRM (signal.eu.org) and Overpass to synthesize a realistic polyline.
@@ -192,6 +193,16 @@ docker compose build && docker compose up -d app
 ```
 
 For production, terminate TLS with a reverse proxy (Caddy, nginx, Traefik) in front of port `8080`.
+
+## Load test
+
+`Scripts/load-test.py` simulates clients that look up trains and follow them live. It needs Python 3 only:
+
+```sh
+API_TOKEN=$TOKEN Scripts/load-test.py --url http://127.0.0.1:8080 --clients 100
+```
+
+With `--load renfe-cercanias`, it also checks that the server still answers while it loads a large feed.
 
 ## Documentation
 

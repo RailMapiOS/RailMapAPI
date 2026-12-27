@@ -37,11 +37,13 @@ struct DataSourceRegistry {
 extension DataSource {
 
     /// Deutsche Bahn — German Railways
+    ///
+    /// Realtime only. The schedules of gtfs.de give neither the number nor the
+    /// destination of trains, so no train could be found in them, and they take
+    /// 1.5 GB: loading them would bring down the server.
     static let db = DataSource(
         identifier: "db",
         displayName: "Deutsche Bahn",
-        staticFeedURL: URL(string: "https://download.gtfs.de/germany/free/latest.zip"),
-        staticRefreshInterval: 604_800, // 7 days
         realtimeFeeds: [.tripUpdates: URL(string: "https://realtime.gtfs.de/realtime-free.pb")!],
         realtimeCacheTTL: 10
     )
@@ -79,15 +81,18 @@ extension DataSourceRegistry {
             .trenitaliaFrance,
             .tamMontpellier,
             // Europe
-            .sbb,
             .renfe,
             .renfeCercanias,
-            .db,
         ]
         if let key = Environment.get("SNCB_PARTNER_KEY"), !key.isEmpty {
             sources.append(.sncb(partnerKey: key))
         } else {
             logger.warning("SNCB_PARTNER_KEY is not set: the source 'sncb' is not available")
+        }
+        // Too large for a server with 1 GB of memory: the Swiss schedules have
+        // 20 million stop times, and the German realtime feed has 50,000 trips.
+        if Environment.get("ENABLE_LARGE_SOURCES") == "true" {
+            sources += [.sbb, .db]
         }
         return DataSourceRegistry(sources: sources)
     }

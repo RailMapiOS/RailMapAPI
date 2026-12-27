@@ -11,14 +11,14 @@ import LocomoSwift
 /// Registers GTFS Realtime routes on the given builder. We accept any
 /// `RoutesBuilder` (instead of `Application`) so the caller can attach
 /// middleware (e.g. `APIKeyMiddleware`) before passing the group in.
-func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realtimeManager: RealtimeManager, registry: DataSourceRegistry) {
+func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realtimeFeeds: RealtimeFeeds, registry: DataSourceRegistry) {
     let realtime = routes.grouped("realtime")
 
     // GET /realtime/trip-updates?source=sncf-ter
     realtime.get("trip-updates") { req async throws -> TripUpdatesResponse in
         let source = try resolveSource(req, registry: registry)
 
-        async let updatesTask = realtimeManager.fetchTripUpdates(from: source)
+        async let updatesTask = realtimeFeeds.fetchTripUpdates(from: source)
         async let feedTask: StaticFeed? = source.hasStaticFeed
             ? (try? await feedManager.getFeed(for: source))
             : nil
@@ -47,7 +47,7 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
             throw Abort(.badRequest, reason: "tripID manquant")
         }
 
-        async let updatesTask = realtimeManager.fetchTripUpdates(from: source)
+        async let updatesTask = realtimeFeeds.fetchTripUpdates(from: source)
         async let feedTask: StaticFeed? = source.hasStaticFeed
             ? (try? await feedManager.getFeed(for: source))
             : nil
@@ -78,7 +78,7 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
     realtime.get("vehicle-positions") { req async throws -> VehiclePositionsResponse in
         let source = try resolveSource(req, registry: registry)
 
-        let positions = try await realtimeManager.fetchVehiclePositions(from: source)
+        let positions = try await realtimeFeeds.fetchVehiclePositions(from: source)
 
         return VehiclePositionsResponse(
             source: source.identifier,
@@ -91,7 +91,7 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
         let source = try resolveSource(req, registry: registry)
         let locale = resolveLocale(req)
 
-        let alerts = try await realtimeManager.fetchServiceAlerts(from: source)
+        let alerts = try await realtimeFeeds.fetchServiceAlerts(from: source)
 
         return AlertsResponse(
             source: source.identifier,
@@ -106,7 +106,7 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
     // typically an empty array.
     realtime.get("shapes") { req async throws -> ShapesResponse in
         let source = try resolveSource(req, registry: registry)
-        let feed = try await realtimeManager.fetchFeed(from: source, feedType: .tripUpdates)
+        let feed = try await realtimeFeeds.fetchFeed(from: source, feedType: .tripUpdates)
 
         return ShapesResponse(
             source: source.identifier,
@@ -124,7 +124,7 @@ func realtimeRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, realt
         let locale = resolveLocale(req)
         let feedType = try resolveFeedType(req)
 
-        async let feedTask = realtimeManager.fetchFeed(from: source, feedType: feedType)
+        async let feedTask = realtimeFeeds.fetchFeed(from: source, feedType: feedType)
         async let staticFeedTask: StaticFeed? = source.hasStaticFeed
             ? (try? await feedManager.getFeed(for: source))
             : nil

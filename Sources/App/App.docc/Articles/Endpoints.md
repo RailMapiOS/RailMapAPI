@@ -4,7 +4,7 @@ Routes serving static GTFS data — agencies, routes, trips, shapes.
 
 ## Overview
 
-Every endpoint accepts a `?source=<identifier>` query parameter to pick a DataSource. When omitted, most endpoints default to `sncf-ter`. The exception is `/train/:trainNumber`, which searches every configured source if no `source` is given.
+Every endpoint accepts a `?source=<identifier>` query parameter to pick a DataSource. When omitted, most endpoints default to `sncf-ter`. The exception is `/train/:trainNumber`, which searches the feeds in memory if no `source` is given.
 
 All routes (except `/hello`) require `Authorization: Bearer <token>`. See <doc:Authentication>.
 
@@ -46,7 +46,7 @@ Returns every vehicle journey serving the given headsign for the requested sourc
 
 ## GET /train/:trainNumber
 
-Resolves a train number (`trip_short_name`) to its route, agency, and headsign. If `source` is omitted, every source with a static feed is searched in parallel.
+Resolves a train number (`trip_short_name`) to its route, agency, and headsign. If `source` is omitted, the feeds in memory are searched.
 
 **Query:** `?source=<id>` (optional).
 
