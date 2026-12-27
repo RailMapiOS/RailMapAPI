@@ -30,7 +30,7 @@ final class AppTests: XCTestCase {
             "agency": "agency_id,agency_name,agency_url,agency_timezone\nA,Rail,https://rail.fr/fr,Europe/Paris",
             "routes": "route_id,agency_id,route_short_name,route_long_name,route_type\nR,A,TER,Rennes - Brest,2",
             "stops": "stop_id,stop_name,stop_lat,stop_lon\nS1,Rennes,48.1035,-1.6723\nS2,Brest,48.388,-4.48",
-            "trips": "route_id,service_id,trip_id,trip_headsign,trip_short_name,direction_id,shape_id\nR,D,T1,8601,8601,1,P\nR,D,T2,8699,8699,0,\nR,W,T3,8700,8700,0,",
+            "trips": "route_id,service_id,trip_id,trip_headsign,trip_short_name,direction_id,shape_id\nR,D,T1,8601,8601,1,P\nR,D,T2,8699,8699,0,\nR,W,T3,8700,8700,0,\nR,W,T4,8072,,0,",
             "calendar": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,1,1,1,1,1,0,0,20270101,20270331",
             "stop_times": """
             trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
@@ -120,6 +120,12 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(train.routeShortName, "TER")
         XCTAssertEqual(train.agencyName, "Rail")
         XCTAssertEqual(train.direction, "1")
+    }
+
+    /// SNCF writes the number in `trip_headsign`, and leaves `trip_short_name` empty.
+    func testTrainInfoWithNumberInHeadsign() async throws {
+        let train = try await get("train/8072?source=test", as: TrainInfoResponse.self)
+        XCTAssertEqual(train.results.map(\.tripID), ["T4"])
     }
 
     func testTrainInfoWithoutSource() async throws {
