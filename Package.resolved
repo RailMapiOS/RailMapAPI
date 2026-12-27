@@ -1,5 +1,5 @@
 {
-  "originHash" : "0d21605a8ce83f5addd1c5ee60c51586a7e9945b7a832e971b59142160c6c5e4",
+  "originHash" : "aba8a1c27e897f74afb3db6c78060bbcd175321a7630f4c90aeebd4cc02dcbbd",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -33,7 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/RailMapiOS/LocomoSwift.git",
       "state" : {
-        "revision" : "76ff616d2bf12fd9a66c6a9000138fc78c7b01fb"
+        "revision" : "ec09ad6df559d02371bb4d238f5c2ab27403e034",
+        "version" : "2.0.0"
       }
     },
     {
