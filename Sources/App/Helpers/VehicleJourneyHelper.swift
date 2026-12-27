@@ -13,7 +13,7 @@ struct VehicleJourneyHelper: Sendable {
     /// Creates the journey of a trip: its stops, and the days it runs.
     func createVehicleJourney(from trip: Trip, in feed: StaticFeed) -> VehicleJourney {
         let calendarDates = feed.calendarDatesByService[trip.serviceID] ?? []
-        let timeZone = feed.agencies.first?.timeZone ?? TimeZone(secondsFromGMT: 0)!
+        let timeZone = feed.timeZone
         let name = trip.headSign ?? ""
 
         return VehicleJourney(
@@ -30,7 +30,10 @@ struct VehicleJourneyHelper: Sendable {
             ),
             trip: JourneyPattern(id: trip.tripID, name: name),
             disruptions: [],
-            headsign: name
+            headsign: name,
+            trainNumber: feed.number(of: trip),
+            operatorName: feed.agency(of: trip)?.name,
+            timezone: timeZone.identifier
         )
     }
 
@@ -63,8 +66,9 @@ struct VehicleJourneyHelper: Sendable {
                 links: [],
                 equipments: []
             ),
-            pickupAllowed: stopTime.pickupType == .regular,
-            dropOffAllowed: stopTime.dropOffType == .regular,
+            // GTFS: no value means that passengers can board and leave as usual.
+            pickupAllowed: (stopTime.pickupType ?? .regular) == .regular,
+            dropOffAllowed: (stopTime.dropOffType ?? .regular) == .regular,
             skippedStop: false
         )
     }

@@ -64,11 +64,35 @@ extension DataSource {
         )
     }
 
+    /// National Rail — Great Britain
+    ///
+    /// Read from a file made by `Scripts/filter-national-rail.py`: the complete
+    /// schedules have 4 million stop times and take 1 GB.
+    static func nationalRail(file: URL) -> DataSource {
+        DataSource(
+            identifier: "national-rail",
+            displayName: "National Rail",
+            staticFeedURL: file,
+            staticRefreshInterval: 86_400 // 24h
+        )
+    }
+
+    /// Whether a number means one train a day. In Great Britain, up to 20
+    /// trains share the same one.
+    var hasUniqueTrainNumbers: Bool { identifier != "national-rail" }
 }
 
 // MARK: - Configured Registry
 
 extension DataSourceRegistry {
+
+    /// How many stop times the server keeps in memory.
+    ///
+    /// The other networks have 3 million together, and Great Britain 1.5 million
+    /// for 30 days. With the same limit, it would drop them at each request, and
+    /// they would be downloaded again at the next one.
+    var maxStopTimes: Int { source(for: "national-rail") == nil ? 3_000_000 : 5_000_000 }
+
 
     /// The sources of this server. Those that need a key are left out when their
     /// environment variable is not set.
@@ -88,6 +112,9 @@ extension DataSourceRegistry {
             sources.append(.sncb(partnerKey: key))
         } else {
             logger.warning("SNCB_PARTNER_KEY is not set: the source 'sncb' is not available")
+        }
+        if let path = Environment.get("NATIONAL_RAIL_FEED"), !path.isEmpty {
+            sources.append(.nationalRail(file: URL(fileURLWithPath: path)))
         }
         // Too large for a server with 1 GB of memory: the Swiss schedules have
         // 20 million stop times, and the German realtime feed has 50,000 trips.

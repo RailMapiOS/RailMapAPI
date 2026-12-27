@@ -85,6 +85,20 @@ curl -H "Authorization: Bearer $TOKEN" $API/sources | jq '.sources[] | .identifi
 curl -H "Authorization: Bearer $TOKEN" "$API/realtime/trip-updates?source=my-operator" | jq
 ```
 
+## Great Britain
+
+The complete schedules take 1 GB of memory. `Scripts/update-national-rail.sh` downloads them and keeps the trains of the next 30 days, in `feeds/national-rail.zip`. Docker Compose shares this folder with the container, so add this to `.env`:
+
+```sh
+NATIONAL_RAIL_FEED=/feeds/national-rail.zip
+```
+
+With this source, the server keeps up to 5 million stop times instead of 3. Give the container 2 GB: with every default network, it uses 0.9 GB, and up to 1.7 GB while all of them are loaded again.
+
+Run it every day, as `Scripts/warm-feeds.sh` does: a day after the last one kept is an error. The server reads the file again after 24 hours, or when it restarts.
+
+This source has no realtime yet. Its train numbers are shared by up to 20 trains a day, so `hasUniqueTrainNumbers` is `false`: a delay is never taken from another train with the same number.
+
 ## When not to add a source here
 
 If your operator is widely used and well-documented, contribute it as a **preset** to LocomoSwift instead — every consumer of the library benefits. Submit a PR adding a `public static let` to `DataSource+Presets.swift`.

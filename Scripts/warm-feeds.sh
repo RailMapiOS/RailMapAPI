@@ -27,6 +27,19 @@ if [ -z "${TOKEN:-}" ]; then
     exit 1
 fi
 
+rc=0
+
+# Great Britain is read from a file made here, if .env asks for it. A failure
+# leaves the previous file, and must not stop the refresh of the other feeds.
+if grep -q '^NATIONAL_RAIL_FEED=.' "$COMPOSE_DIR/.env"; then
+    log "updating the schedules of Great Britain"
+    if ! COMPOSE_DIR="$COMPOSE_DIR" "$(dirname "$0")/update-national-rail.sh"; then
+        log "  FAILED: the previous schedules stay in use"
+        rc=1
+    fi
+    SOURCES="$SOURCES national-rail"
+fi
+
 log "restarting container to drop the in-memory feed cache"
 if ! docker compose --project-directory "$COMPOSE_DIR" restart app; then
     log "FATAL: docker compose restart failed"
@@ -45,7 +58,6 @@ if [ "${code:-}" != "200" ]; then
 fi
 log "API is back up"
 
-rc=0
 for src in $SOURCES; do
     log "warming $src ..."
     # /stop hits FeedManager.getFeed before doing anything else; the headsign

@@ -27,7 +27,16 @@ services:
       - .env
     environment:
       <<: *shared_environment
+    volumes:
+      # Schedules made on the host, for the source `national-rail`.
+      - ./feeds:/feeds:ro
     restart: unless-stopped
+    # Protects the other services of the Pi. With 1 GB, the server is killed when
+    # its largest feed is loaded again.
+    deploy:
+      resources:
+        limits:
+          memory: 2g
     # Host networking instead of a published port. On the target Raspberry Pi,
     # freshly created Docker bridge networks do not pass traffic: the veth pair
     # comes up on both ends, but the container's eth0 records 0 bytes received

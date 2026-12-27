@@ -126,19 +126,15 @@ Si le build échoue en OOM malgré les 8 Go, limiter le parallélisme en ajoutan
 
 Garder ce token de côté : il devra être copié dans `APIKeys.swift` côté iOS.
 
-Plafonner les ressources pour protéger Pi-hole et Zigbee2MQTT — ajouter dans
-`docker-compose.yml`, sous le service `app` :
-
-```yaml
-    deploy:
-      resources:
-        limits:
-          memory: 2g
-```
+La mémoire est plafonnée à 2 Go dans `docker-compose.yml`, pour protéger Pi-hole
+et Zigbee2MQTT. Cette limite s'ajoutait à la main auparavant : si `git pull`
+refuse d'écraser ce fichier, regarder `git diff docker-compose.yml`, puis lancer
+`git checkout docker-compose.yml` s'il ne contient que cette limite.
 
 Avec 1 Go, le serveur s'arrête quand Renfe Cercanías se recharge alors que tous
 les autres réseaux sont en mémoire : l'ancienne version reste servie pendant le
-chargement de la nouvelle. Le pic mesuré est de 1,2 Go.
+chargement de la nouvelle. Le pic mesuré est de 1,2 Go, et de 1,7 Go avec les
+trains britanniques (mesuré sur le Mac, pas encore sur le Pi).
 
 Vérifier que le port est bien sur la loopback et pas exposé au LAN :
 
@@ -410,6 +406,29 @@ journalctl -u railmap-warmup -f
 
 Le service vise `127.0.0.1:8090` en direct, **jamais** l'URL publique : le
 plafond de 100 s de Cloudflare rendrait le préchauffage impossible.
+
+### Trains britanniques (facultatif)
+
+Les horaires complets prendraient 1 Go en mémoire. `Scripts/update-national-rail.sh`
+les télécharge (35 Mo) et ne garde que les trains des 30 prochains jours, dans
+`feeds/`, que le conteneur lit. `warm-feeds.sh` l'appelle chaque nuit si
+`NATIONAL_RAIL_FEED` est dans le `.env` : rien à ajouter à systemd.
+
+Première installation :
+
+```bash
+cd ~/RailMapAPI
+git pull
+docker compose build
+Scripts/update-national-rail.sh
+echo "NATIONAL_RAIL_FEED=/feeds/national-rail.zip" >> .env
+docker compose up -d app      # `restart` ne relit ni le .env ni les volumes
+```
+
+En cas d'échec, l'ancien fichier reste en service, et le journal de
+`railmap-warmup` le signale. Le fichier n'est pas non plus remplacé s'il a perdu
+plus de la moitié de ses trajets : si c'est normal, lancer
+`Scripts/update-national-rail.sh --force`.
 
 ---
 

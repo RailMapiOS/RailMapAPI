@@ -75,6 +75,12 @@ public struct VehicleJourney: Codable {
     let trip: JourneyPattern
     let disruptions: [JSONAnyVJ]
     let headsign: String
+    /// The number of the train, when the feed has one. The headsign is often the destination.
+    let trainNumber: String?
+    /// The name of the company that runs the train.
+    let operatorName: String?
+    /// The time zone of the stop times, such as `Europe/London`.
+    let timezone: String?
 
     enum CodingKeys: String, CodingKey {
         case id, name
@@ -83,6 +89,9 @@ public struct VehicleJourney: Codable {
         case codes
         case validityPattern = "validity_pattern"
         case calendars, trip, disruptions, headsign
+        case trainNumber = "train_number"
+        case operatorName = "operator"
+        case timezone
     }
 }
 
