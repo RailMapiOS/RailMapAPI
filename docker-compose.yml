@@ -27,6 +27,9 @@ services:
       - .env
     environment:
       <<: *shared_environment
+    volumes:
+      # Schedules made on the host, for the source `national-rail`.
+      - ./feeds:/feeds:ro
     restart: unless-stopped
     # Host networking instead of a published port. On the target Raspberry Pi,
     # freshly created Docker bridge networks do not pass traffic: the veth pair
