@@ -95,7 +95,7 @@ NATIONAL_RAIL_FEED=/feeds/national-rail.zip
 
 With this source, the server keeps up to 5 million stop times instead of 3. Give the container 2 GB: with every default network, it uses 0.9 GB, and up to 1.7 GB while all of them are loaded again.
 
-Run it every day, as `Scripts/warm-feeds.sh` does: a day after the last one kept has no trains. The server reads the file again after 24 hours, or when it restarts.
+Run it every day, as `Scripts/warm-feeds.sh` does: a day after the last one kept is an error. The server reads the file again after 24 hours, or when it restarts.
 
 This source has no realtime yet. Its train numbers are shared by up to 20 trains a day, so `hasUniqueTrainNumbers` is `false`: a delay is never taken from another train with the same number.
 

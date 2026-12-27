@@ -44,7 +44,7 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeFeeds: Realtim
         // Load feed from shared FeedManager (URL-deduplicated, coalesced)
         let feed = try await feedManager.getFeed(for: source)
 
-        let day = try req.serviceDate()
+        let day = try req.serviceDate(in: feed)
         let trips = feed.trips(numbered: headsign, on: day)
         if trips.isEmpty {
             throw Abort(.notFound, reason: "No trips found for headsign '\(headsign)'")

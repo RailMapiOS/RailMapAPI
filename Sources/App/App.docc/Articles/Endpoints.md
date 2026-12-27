@@ -76,7 +76,7 @@ Lists the trains that passengers can board at a station, in order. Only the stop
 
 `service_date` is the day of the timetable: the day before `date` for a train that leaves its origin before midnight. `arrival_time` is given with `to`, and `platform` when the feed has it.
 
-**Errors:** `400` — Invalid parameter. `404` — Unknown station.
+**Errors:** `400` — Invalid parameter. `404` — Unknown station, or a date before or after the schedules: the `reason` gives the days they cover. A day without trains is an empty list.
 
 ## GET /trips/:tripID
 
@@ -95,7 +95,7 @@ Returns the vehicle journeys with a train number, whether the feed keeps it in `
 **Errors:**
 
 - `400` — Unknown or static-less source, or invalid date.
-- `404` — No journey matches.
+- `404` — No journey matches, or the date is before or after the schedules.
 
 ## GET /train/:trainNumber
 

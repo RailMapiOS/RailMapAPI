@@ -28,7 +28,7 @@ func stationRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, regist
         for id in [station, destination].compactMap({ $0 }) where feed.stopsByStation[id] == nil {
             throw Abort(.notFound, reason: "No station '\(id)'")
         }
-        guard let day = try req.serviceDate() else {
+        guard let day = try req.serviceDate(in: feed) else {
             throw Abort(.badRequest, reason: "Missing 'date', such as 2027-01-13")
         }
         var start = 0
@@ -73,10 +73,16 @@ extension Request {
     }
 
     /// The day of `?date=2027-01-13`, if there is one.
-    func serviceDate() throws -> ServiceDate? {
+    ///
+    /// A day without schedules is an error: an empty list would mean that no
+    /// train runs.
+    func serviceDate(in feed: StaticFeed) throws -> ServiceDate? {
         guard let text = query[String.self, at: "date"] else { return nil }
         guard let day = ServiceDate(text.replacingOccurrences(of: "-", with: "")) else {
             throw Abort(.badRequest, reason: "Invalid 'date': write it as 2027-01-13")
+        }
+        if let days = feed.days, !days.contains(day) {
+            throw Abort(.notFound, reason: "No schedules on \(day.isoDate). They go from \(days.lowerBound.isoDate) to \(days.upperBound.isoDate)")
         }
         return day
     }

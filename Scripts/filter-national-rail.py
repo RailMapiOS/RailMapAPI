@@ -65,6 +65,20 @@ def active_services(calendar, exceptions, first, days):
     return result
 
 
+def shortened(calendar, exceptions, first, last):
+    """Ends the calendars with the period. Later, some trains would be missing."""
+    first, last = first.strftime("%Y%m%d"), last.strftime("%Y%m%d")
+    header, weeks = calendar
+    start, end = header.index("start_date"), header.index("end_date")
+    for row in weeks:
+        row[start], row[end] = max(row[start], first), min(row[end], last)
+    date = exceptions[0].index("date")
+    return (
+        (header, [row for row in weeks if row[start] <= row[end]]),
+        (exceptions[0], [row for row in exceptions[1] if first <= row[date] <= last]),
+    )
+
+
 def trip_count(path):
     try:
         with zipfile.ZipFile(path) as archive:
@@ -87,7 +101,9 @@ def main():
     try:
         with zipfile.ZipFile(options.input) as source, zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as target:
             calendar, exceptions, routes = ((h, list(r)) for h, r in (rows(source, n + ".txt") for n in ("calendar", "calendar_dates", "routes")))
-            services = active_services(calendar, exceptions, today - datetime.timedelta(days=1), options.days + 1)
+            yesterday = today - datetime.timedelta(days=1)
+            services = active_services(calendar, exceptions, yesterday, options.days + 1)
+            calendar, exceptions = shortened(calendar, exceptions, yesterday, yesterday + datetime.timedelta(days=options.days))
 
             header, content = routes
             route, kind = header.index("route_id"), header.index("route_type")

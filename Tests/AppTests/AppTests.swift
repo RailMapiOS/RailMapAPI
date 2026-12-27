@@ -269,6 +269,23 @@ final class AppTests: XCTestCase {
         XCTAssertEqual([unknown, noDate, badTime, badLimit], [.notFound, .badRequest, .badRequest, .badRequest])
     }
 
+    /// An empty list would mean that no train runs.
+    func testDayWithoutSchedules() async throws {
+        _ = try await addBritishFeed()
+        for date in ["2026-12-31", "2027-04-01"] {
+            for path in ["stations/EUS/departures", "stop/1A23"] {
+                try await app.test(.GET, "\(path)?source=national-rail&date=\(date)", headers: ["Authorization": "Bearer test"]) { response async in
+                    XCTAssertEqual(response.status, .notFound)
+                    XCTAssertContains(response.body.string, "They go from 2027-01-01 to 2027-03-31")
+                }
+            }
+        }
+        let sunday = try await departures("EUS/departures?date=2027-03-28")
+        XCTAssertEqual(sunday.count, 0, "a day without trains is not an error")
+        let last = try await departures("EUS/departures?date=2027-03-31")
+        XCTAssertEqual(last.map(\.tripID), ["N1", "V1"])
+    }
+
     /// Some stations are several stops with the same name and position.
     func testPartsOfAStation() async throws {
         _ = try await addBritishFeed()

@@ -22,6 +22,8 @@ struct StaticFeed: Sendable {
     let tripsByShortName: [String: [Trip]]
     let calendarsByService: [String: ServiceCalendar]
     let calendarDatesByService: [String: [CalendarDate]]
+    /// The first and the last day with schedules, if there is any.
+    let days: ClosedRange<ServiceDate>?
     /// The stations where trains stop, by name.
     let stations: [Station]
     /// The stops that make up a station: its platforms, or the station itself.
@@ -37,6 +39,10 @@ struct StaticFeed: Sendable {
         tripsByShortName = Dictionary(grouping: feed.trips.lazy.filter { $0.shortName != nil }, by: { $0.shortName! })
         calendarsByService = Dictionary(feed.serviceCalendars.map { ($0.serviceID, $0) }, uniquingKeysWith: { first, _ in first })
         calendarDatesByService = Dictionary(grouping: feed.calendarDates, by: \.serviceID)
+        let added = feed.calendarDates.lazy.filter { $0.exceptionType == .added }.map(\.date)
+        let first = [feed.serviceCalendars.lazy.map(\.startDate).min(), added.min()].compactMap { $0 }.min()
+        let last = [feed.serviceCalendars.lazy.map(\.endDate).max(), added.max()].compactMap { $0 }.max()
+        if let first, let last, first <= last { days = first...last } else { days = nil }
         (stations, stopsByStation) = Station.all(in: feed)
     }
 }
