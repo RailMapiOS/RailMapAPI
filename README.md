@@ -218,7 +218,7 @@ With `--load renfe-cercanias`, it also checks that the server still answers whil
 
 - **Swift** 6.2 with strict concurrency
 - **Vapor** 4
-- **LocomoSwift** 2.0 (GTFS Static + GTFS-RT v2.0 parser)
+- **LocomoSwift** 2.1 (GTFS Static + GTFS-RT v2.0 parser)
 - **SwiftProtobuf** (realtime decoding)
 - **ZIPFoundation** (GTFS ZIP extraction)
 - **swift-nio** (custom executors)
