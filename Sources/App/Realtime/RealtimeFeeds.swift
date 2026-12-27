@@ -4,6 +4,7 @@
 //
 
 import LocomoSwift
+import Vapor
 
 /// Realtime feeds, downloaded once for all the requests that wait for them.
 ///
@@ -35,10 +36,27 @@ actor RealtimeFeeds {
         if let download = downloads[key] { return try await download.value }
 
         let load = load
-        let download = Task { try await load(source, feedType) }
+        let download = Task {
+            do {
+                return try await load(source, feedType)
+            } catch {
+                throw Self.abort(for: error, source: source, feedType: feedType)
+            }
+        }
         downloads[key] = download
         defer { downloads[key] = nil }
         return try await download.value
+    }
+
+    /// The answer for a download that failed. Without it, Vapor answers 500, as
+    /// if the server had a bug.
+    private static func abort(for error: Error, source: DataSource, feedType: RealtimeFeedType) -> Abort {
+        if case RealtimeError.feedTypeNotAvailable = error {
+            let available = source.availableRealtimeFeedTypes.map(\.description).sorted().joined(separator: ", ")
+            return Abort(.notFound, reason: "La source '\(source.identifier)' n'a pas de flux '\(feedType)'. Flux disponibles : \(available)")
+        }
+        // Only the description: the error itself holds the URL, which can have a key.
+        return Abort(.badGateway, reason: "Le flux '\(feedType)' de '\(source.identifier)' est indisponible chez le fournisseur : \(error.localizedDescription)")
     }
 
     func fetchTripUpdates(from source: DataSource) async throws -> [RealtimeTripUpdate] {
