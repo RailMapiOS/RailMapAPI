@@ -99,7 +99,7 @@ Returns the vehicle journeys with a train number, whether the feed keeps it in `
 
 ## GET /train/:trainNumber
 
-Resolves a train number (`trip_short_name`) to its route, agency, and headsign. If `source` is omitted, the feeds in memory are searched.
+Resolves a train number (`trip_headsign` or `trip_short_name`, depending on the operator) to its route, agency, and headsign. If `source` is omitted, the feeds in memory are searched.
 
 **Query:** `?source=<id>` (optional).
 

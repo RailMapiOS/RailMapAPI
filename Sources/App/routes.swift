@@ -100,8 +100,8 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeFeeds: Realtim
                 continue
             }
 
-            // Find trips matching the train number (trip_short_name)
-            let matchingTrips = feed.tripsByShortName[trainNumber] ?? []
+            // Like /stop, finds the number wherever the feed keeps it
+            let matchingTrips = feed.trips(numbered: trainNumber)
             if matchingTrips.isEmpty { continue }
 
             // Deduplicate by routeID (many trips share the same route)
@@ -274,7 +274,7 @@ struct TrainInfoResponse: Content {
 }
 
 struct TrainInfo: Content {
-    /// The train number queried (trip_short_name)
+    /// The train number queried
     let trainNumber: String
     /// DataSource identifier where this train was found
     let source: String

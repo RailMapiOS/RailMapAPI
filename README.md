@@ -39,7 +39,7 @@ All endpoints (except `/hello`) require `Authorization: Bearer <token>` — see 
 | GET    | `/stations/:id/departures?source=…&date=…` | Trains that leave a station on a day, with optional `from`, `to` and `limit`. |
 | GET    | `/trips/:tripID?source=…`         | One vehicle journey.                                                  |
 | GET    | `/stop/:number?source=…&date=…`   | Vehicle journeys with a train number. `date` is optional.             |
-| GET    | `/train/:trainNumber?source=…`    | Resolves a train number (`trip_short_name`) to its route, agency, headsign. Searches the feeds in memory if `source` is omitted. |
+| GET    | `/train/:trainNumber?source=…`    | Resolves a train number (`trip_headsign` or `trip_short_name`) to its route, agency, headsign. Searches the feeds in memory if `source` is omitted. |
 | GET    | `/train/:trainNumber/shape?source=…` | Polyline (GeoJSON `LineString`) for a train trip, with fallback chain. |
 
 ### Realtime GTFS-RT
