@@ -12,7 +12,7 @@ let package = Package(
         // 🔵 Non-blocking, event-driven networking for Swift. Used for custom executors
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),
         .package(url: "https://github.com/apple/swift-protobuf.git", .upToNextMinor(from: "1.30.0")),
-        .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0"),
+        .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.1.0"),
         .package(url: "https://github.com/weichsel/ZIPFoundation.git", .upToNextMinor(from: "0.9.19"))
     ],
     targets: [

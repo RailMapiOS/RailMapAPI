@@ -1,5 +1,5 @@
 {
-  "originHash" : "aba8a1c27e897f74afb3db6c78060bbcd175321a7630f4c90aeebd4cc02dcbbd",
+  "originHash" : "110383e4df4e2d37017770ca81495b7d45a7803331a3c86d87d1e66de87ae55a",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/RailMapiOS/LocomoSwift.git",
       "state" : {
-        "revision" : "ec09ad6df559d02371bb4d238f5c2ab27403e034",
-        "version" : "2.0.0"
+        "revision" : "7f66f5551f06b91a142bb122da499d91c6c893fa",
+        "version" : "2.1.0"
       }
     },
     {
@@ -285,8 +285,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/weichsel/ZIPFoundation.git",
       "state" : {
-        "revision" : "22787ffb59de99e5dc1fbfe80b19c97a904ad48d",
-        "version" : "0.9.20"
+        "revision" : "e7048f0569f0ba37df26f8357f560b9d25e9a284",
+        "version" : "0.9.21"
       }
     }
   ],
