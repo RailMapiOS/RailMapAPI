@@ -152,8 +152,9 @@ final class AppTests: XCTestCase {
             STF,Saint-Étienne,48.0,2.0,0,,
             STE,Saint-Étienne,45.4,4.4,0,,
             LON,LONDONDERRY,55.0,-7.3,0,,
+            KGX,LONDON KINGS CROSS,51.53,-0.12,0,,
             """,
-            "trips": "route_id,service_id,trip_id,trip_headsign,trip_short_name\nRV,W,V1,MANCHESTER,1A23\nRG,S,G1,MANCHESTER,1A23\nRV,W,N1,MANCHESTER,1Z99\nRV,W,E1,LONDON EUSTON,1B00",
+            "trips": "route_id,service_id,trip_id,trip_headsign,trip_short_name\nRV,W,V1,MANCHESTER,1A23\nRG,S,G1,MANCHESTER,1A23\nRV,W,N1,MANCHESTER,1Z99\nRV,W,E1,LONDON EUSTON,1B00\nRV,S,X1,MANCHESTER,1X00\nRV,S,K1,X,1K00",
             "calendar": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,1,1,1,1,1,0,0,20270101,20270331\nS,0,0,0,0,0,1,0,20270101,20270331",
             "calendar_dates": "service_id,date,exception_type\nW,20270115,2\nS,20270113,1",
             "stop_times": """
@@ -167,6 +168,11 @@ final class AppTests: XCTestCase {
             N1,26:00:00,26:00:00,MAN,2
             E1,12:00:00,12:00:00,MAO,1
             E1,14:00:00,14:00:00,EUS1,2
+            X1,15:00:00,15:00:00,STF,1
+            X1,16:00:00,16:00:00,MAN,2
+            X1,16:01:00,16:01:00,MAO,3
+            K1,07:00:00,07:00:00,KGX,1
+            K1,07:10:00,07:10:00,STF,2
             """,
         ]
         let folder = folder.appendingPathComponent("uk")
@@ -201,6 +207,11 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(all.map(\.trainNumber), ["1A23", "1A23"])
         XCTAssertEqual(all[0].timezone, "Europe/London")
         XCTAssertEqual(all[0].headsign, "MANCHESTER")
+        let lowercase = try await get("stop/1a23?source=national-rail", as: VehicleJourneys.self).vehicleJourneys
+        XCTAssertEqual(lowercase.count, 2)
+        // The line of another train with the same number would be wrong.
+        let shape = try await status("train/1A23/shape?source=national-rail&tripID=old")
+        XCTAssertEqual(shape, .notFound)
         // Without a pickup_type column, passengers can board and leave.
         XCTAssertTrue(all[0].stopTimes.allSatisfy { $0.pickupAllowed && $0.dropOffAllowed })
     }
@@ -231,10 +242,14 @@ final class AppTests: XCTestCase {
             try await get("stations?source=national-rail&q=\(query)", as: StationsResponse.self).stations.map(\.id)
         }
         let london = try await names("lond"), euston = try await names("eust"), accents = try await names("saint%20etienne"), none = try await names("uston")
-        XCTAssertEqual(london, ["EUS"], "platforms are one station, and no train stops at LON")
+        XCTAssertEqual(london, ["EUS", "KGX"], "platforms are one station, and no train stops at LON")
         XCTAssertEqual(euston, ["EUS"])
         XCTAssertEqual(accents, ["STE", "STF"], "same name, but elsewhere")
         XCTAssertEqual(none, [])
+        for query in ["king's%20cross", "king%E2%80%99s%20cr", "kings%20cross"] {
+            let found = try await names(query)
+            XCTAssertEqual(found, ["KGX"], query)
+        }
         let missing = try await status("stations?source=national-rail")
         XCTAssertEqual(missing, .badRequest)
     }
@@ -295,6 +310,9 @@ final class AppTests: XCTestCase {
             let trains = try await departures("\(id)/departures?date=2027-01-13")
             XCTAssertEqual(trains.map(\.tripID), ["E1"])
         }
+        // X1 ends there, after a stop at each part.
+        let saturday = try await departures("MAN/departures?date=2027-01-16")
+        XCTAssertEqual(saturday.map(\.tripID), [])
         let toSecondPart = try await departures("EUS1/departures?date=2027-01-13&to=MAO&from=08:30")
         XCTAssertEqual(toSecondPart.map(\.tripID), ["V1"])
     }

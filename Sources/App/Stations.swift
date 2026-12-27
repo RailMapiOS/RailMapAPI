@@ -32,18 +32,19 @@ struct Station: Sendable {
             last = stopTime.stopID
         }
 
-        var groups: [Place: (station: Stop, stops: [String])] = [:]
+        var groups: [Place: (station: Stop, stops: [String], parents: Set<String>)] = [:]
         // In order, so that a station keeps the same identifier.
         for id in used.sorted() {
             guard let stop = stops[id] else { continue }
             let station = stop.parentStationID.flatMap { stops[$0] } ?? stop
-            groups[Place(station), default: (station, [])].stops.append(id)
+            groups[Place(station), default: (station, [], [])].stops.append(id)
+            groups[Place(station)]?.parents.insert(station.stopID)
         }
 
         var stations: [Station] = []
         var stopsByStation: [String: [String]] = [:]
-        for (station, ids) in groups.values {
-            for id in ids + [station.stopID] { stopsByStation[id] = ids }
+        for (station, ids, parents) in groups.values {
+            for id in parents.union(ids) { stopsByStation[id] = ids }
             guard let name = station.name else { continue }
             stations.append(Station(
                 id: station.stopID, name: name, latitude: station.latitude, longitude: station.longitude,
@@ -69,9 +70,11 @@ struct Station: Sendable {
         }
     }
 
-    /// `Saint-Étienne` and `saint etienne` are the same.
+    /// `Saint-Étienne` and `saint etienne` are the same, and so are
+    /// `King's Cross` and `KINGS CROSS`.
     static func searchable(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: "['’]s\\b", with: "s", options: .regularExpression)
             .split { !$0.isLetter && !$0.isNumber }
             .joined(separator: " ")
     }
@@ -106,9 +109,10 @@ extension StaticFeed {
         return headsign
     }
 
-    /// The trips with a number, on a day or on any day.
+    /// The trips with a number, on a day or on any day. `1a23` is `1A23`.
     func trips(numbered number: String, on day: ServiceDate? = nil) -> [Trip] {
-        let trips = tripsByHeadsign[number] ?? tripsByShortName[number] ?? []
+        let names = [number, number.uppercased()]
+        let trips = names.lazy.compactMap { tripsByHeadsign[$0] ?? tripsByShortName[$0] }.first ?? []
         guard let day else { return trips }
         return trips.filter { runs($0.serviceID, on: day) }
     }
@@ -161,14 +165,17 @@ extension StaticFeed {
         }
         candidates.sort { ($0.clock, $0.stopTime.tripID) < ($1.clock, $1.stopTime.tripID) }
 
+        let own = Set(stopsByStation[station] ?? [])
         let destinations = destination.map { Set(stopsByStation[$0] ?? []) }
         var departures: [Departure] = []
         for candidate in candidates {
             guard departures.count < limit else { break }
             let stopTime = candidate.stopTime
             let next = index.stopTimes(forTrip: stopTime.tripID).filter { $0.stopSequenceNumber > stopTime.stopSequenceNumber }
-            // Nobody boards a train where it ends.
-            guard let trip = index.trip(stopTime.tripID), let terminus = next.last else { continue }
+            // Nobody boards a train where it ends. Some trains call at two parts
+            // of the same station in a row, as in Aberdare: only the last counts.
+            guard let trip = index.trip(stopTime.tripID), let terminus = next.last,
+                  let following = next.first, !own.contains(following.stopID) else { continue }
             var arrival: StopTime?
             if let destinations {
                 arrival = next.first { destinations.contains($0.stopID) && $0.dropOffType != .notAvailable }

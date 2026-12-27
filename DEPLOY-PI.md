@@ -126,15 +126,10 @@ Si le build échoue en OOM malgré les 8 Go, limiter le parallélisme en ajoutan
 
 Garder ce token de côté : il devra être copié dans `APIKeys.swift` côté iOS.
 
-Plafonner les ressources pour protéger Pi-hole et Zigbee2MQTT — ajouter dans
-`docker-compose.yml`, sous le service `app` :
-
-```yaml
-    deploy:
-      resources:
-        limits:
-          memory: 2g
-```
+La mémoire est plafonnée à 2 Go dans `docker-compose.yml`, pour protéger Pi-hole
+et Zigbee2MQTT. Cette limite s'ajoutait à la main auparavant : si `git pull`
+refuse d'écraser ce fichier, regarder `git diff docker-compose.yml`, puis lancer
+`git checkout docker-compose.yml` s'il ne contient que cette limite.
 
 Avec 1 Go, le serveur s'arrête quand Renfe Cercanías se recharge alors que tous
 les autres réseaux sont en mémoire : l'ancienne version reste servie pendant le
@@ -423,6 +418,8 @@ Première installation :
 
 ```bash
 cd ~/RailMapAPI
+git pull
+docker compose build
 Scripts/update-national-rail.sh
 echo "NATIONAL_RAIL_FEED=/feeds/national-rail.zip" >> .env
 docker compose up -d app      # `restart` ne relit ni le .env ni les volumes

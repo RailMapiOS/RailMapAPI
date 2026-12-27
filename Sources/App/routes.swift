@@ -169,12 +169,12 @@ func routes(_ app: Application, feedManager: FeedManager, realtimeFeeds: Realtim
         // user's does serve). Fall back to matching by train number — SNCF
         // encodes it in `trip_headsign` (NOT `trip_short_name`), which is how
         // the working `/stop/:headsign` search matches; some feeds use
-        // `trip_short_name`, so match either for cross-operator safety.
+        // `trip_short_name`, so match either for cross-operator safety. Where
+        // trains share numbers, only the exact trip will do.
         let tripIDParam = req.query[String.self, at: "tripID"]
         let matchedTrip = tripIDParam
             .flatMap { feed.index.trip($0) }
-            ?? feed.tripsByHeadsign[trainNumber]?.first
-            ?? feed.tripsByShortName[trainNumber]?.first
+            ?? (source.hasUniqueTrainNumbers ? feed.trips(numbered: trainNumber).first : nil)
         guard let trip = matchedTrip else {
             throw Abort(.notFound, reason: "No trip found with train number '\(trainNumber)' in source '\(sourceParam)'")
         }
