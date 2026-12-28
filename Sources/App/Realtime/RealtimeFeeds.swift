@@ -22,8 +22,14 @@ actor RealtimeFeeds {
     private var downloads: [Key: Task<RealtimeFeed, Error>] = [:]
     private let load: Loader
 
-    init(manager: RealtimeManager = RealtimeManager()) {
-        load = { try await manager.fetchFeed(from: $0, feedType: $1) }
+    init(feedManager: FeedManager) {
+        let manager = RealtimeManager()
+        let national = NationalRealtime(feedManager: feedManager)
+        load = {
+            $0.hasNationalRealtime
+                ? try await national.fetchFeed(from: $0, feedType: $1)
+                : try await manager.fetchFeed(from: $0, feedType: $1)
+        }
     }
 
     /// Tests replace the download.
@@ -69,5 +75,28 @@ actor RealtimeFeeds {
 
     func fetchServiceAlerts(from source: DataSource) async throws -> [RealtimeServiceAlert] {
         try await fetchFeed(from: source, feedType: .serviceAlerts).serviceAlerts
+    }
+}
+
+/// Realtime feeds of a whole country, reduced to the trips of the schedules.
+private actor NationalRealtime {
+    private let feedManager: FeedManager
+    /// Each source has its own trips, and so its own decoder and cache.
+    private var managers: [String: (manager: RealtimeManager, filter: TripFilter)] = [:]
+
+    init(feedManager: FeedManager) {
+        self.feedManager = feedManager
+    }
+
+    func fetchFeed(from source: DataSource, feedType: RealtimeFeedType) async throws -> RealtimeFeed {
+        // Without its schedules, a delay could not be tied to any train.
+        let index = try await feedManager.getFeed(for: source).index
+        let (manager, filter) = managers[source.identifier] ?? {
+            let filter = TripFilter()
+            return (RealtimeManager(decoder: filter), filter)
+        }()
+        managers[source.identifier] = (manager, filter)
+        filter.keep { index.trip($0) != nil }
+        return try await manager.fetchFeed(from: source, feedType: feedType)
     }
 }

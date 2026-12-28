@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Keeps the trains of the next days in a GTFS file of Great Britain.
+"""Keeps the trains of the next days in a GTFS file.
 
-The complete file has 4 million stop times and takes 1 GB once loaded, more than
-the server can hold with the other networks. This keeps rail routes, and the
-trips that run from yesterday (for trains past midnight) to the last day asked.
+National files are too large for the server: 65 million stop times for Germany,
+20 million for Switzerland, most of them for buses. This keeps rail routes, the
+trips that run from yesterday (for trains past midnight) to the last day asked,
+and the stops they use.
 
-    filter-national-rail.py nationalrailuk.zip feeds/national-rail.zip --days 30
+    filter-trains.py delfi.zip feeds/db.zip --days 30 --timezone Europe/Berlin
 
 The output is replaced only when the new one is complete, so that the server
 never reads half a file.
@@ -20,7 +21,11 @@ import zipfile
 from zoneinfo import ZoneInfo
 
 WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-RAIL = "2"
+
+
+def is_rail(kind):
+    """Trains, in the basic types of GTFS or in the extended ones. Not trams, nor metros."""
+    return kind == "2" or (kind.isdigit() and 100 <= int(kind) <= 117)
 
 
 def rows(archive, name):
@@ -92,10 +97,12 @@ def main():
     parser.add_argument("input")
     parser.add_argument("output")
     parser.add_argument("--days", type=int, default=30, help="days to keep, today included (default: 30)")
+    parser.add_argument("--timezone", default="Europe/London", help="where the days start (default: Europe/London)")
+    parser.add_argument("--strip-zeros", action="store_true", help="write the train number 000287 as 287")
     parser.add_argument("--today", type=datetime.date.fromisoformat, help="first day, for tests")
     parser.add_argument("--force", action="store_true", help="replace the output even if it loses half of its trips")
     options = parser.parse_args()
-    today = options.today or datetime.datetime.now(ZoneInfo("Europe/London")).date()
+    today = options.today or datetime.datetime.now(ZoneInfo(options.timezone)).date()
     temporary = options.output + ".new"
 
     try:
@@ -107,29 +114,47 @@ def main():
 
             header, content = routes
             route, kind = header.index("route_id"), header.index("route_type")
-            rail = {row[route] for row in content if row[kind] == RAIL}
+            rail = {row[route] for row in content if is_rail(row[kind])}
             write(target, "routes.txt", header, (row for row in content if row[route] in rail))
 
             header, content = rows(source, "trips.txt")
             route, service, trip = (header.index(c) for c in ("route_id", "service_id", "trip_id"))
+            number = header.index("trip_short_name") if options.strip_zeros else None
             trips = set()
 
             def kept_trips():
                 for row in content:
                     if row[route] in rail and row[service] in services:
                         trips.add(row[trip])
+                        if number is not None:
+                            row[number] = row[number].lstrip("0")
                         yield row
 
             count = write(target, "trips.txt", header, kept_trips())
             header, content = rows(source, "stop_times.txt")
-            trip = header.index("trip_id")
-            stop_times = write(target, "stop_times.txt", header, (row for row in content if row[trip] in trips))
+            trip, stop = header.index("trip_id"), header.index("stop_id")
+            stops = set()
+
+            def kept_stop_times():
+                for row in content:
+                    if row[trip] in trips:
+                        stops.add(row[stop])
+                        yield row
+
+            stop_times = write(target, "stop_times.txt", header, kept_stop_times())
+
+            header, content = rows(source, "stops.txt")
+            stop = header.index("stop_id")
+            if "parent_station" in header:
+                parent = header.index("parent_station")
+                stops |= {row[parent] for row in content if row[stop] in stops}
+                _, content = rows(source, "stops.txt")
+            write(target, "stops.txt", header, (row for row in content if row[stop] in stops))
 
             for name, (header, content) in (("calendar.txt", calendar), ("calendar_dates.txt", exceptions)):
                 service = header.index("service_id")
                 write(target, name, header, (row for row in content if row[service] in services))
-            for name in ("agency.txt", "stops.txt"):
-                target.writestr(name, source.read(name))
+            target.writestr("agency.txt", source.read("agency.txt"))
 
         previous = trip_count(options.output)
         if not count or not stop_times:

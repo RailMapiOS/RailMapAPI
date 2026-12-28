@@ -12,8 +12,9 @@ final class AppTests: XCTestCase {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Self.writeFeed(to: folder)
         let source = DataSource(identifier: "test", displayName: "Test", staticFeedURL: folder, staticRefreshInterval: 3600)
+        let feedManager = FeedManager(logger: app.logger)
         try routes(
-            app, feedManager: FeedManager(logger: app.logger), realtimeFeeds: RealtimeFeeds(),
+            app, feedManager: feedManager, realtimeFeeds: RealtimeFeeds(feedManager: feedManager),
             registry: DataSourceRegistry(sources: [source])
         )
     }
@@ -187,8 +188,9 @@ final class AppTests: XCTestCase {
             try content.write(to: folder.appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
         }
         let other = try await Application.make(.testing)
+        let feedManager = FeedManager(logger: other.logger)
         try routes(
-            other, feedManager: FeedManager(logger: other.logger), realtimeFeeds: RealtimeFeeds(),
+            other, feedManager: feedManager, realtimeFeeds: RealtimeFeeds(feedManager: feedManager),
             registry: DataSourceRegistry(sources: [.nationalRail(file: folder)])
         )
         try await app.asyncShutdown()
@@ -357,15 +359,16 @@ final class AppTests: XCTestCase {
     // MARK: Realtime errors
 
     /// A source that publishes the delays, and not the positions nor the alerts.
-    private func addRealtimeSource(_ feeds: RealtimeFeeds = RealtimeFeeds()) async throws {
+    private func addRealtimeSource(_ feeds: RealtimeFeeds? = nil) async throws {
         let other = try await Application.make(.testing)
         // Nothing listens on this port: the download fails without any network.
         let source = DataSource(
             identifier: "live", displayName: "Live", staticFeedURL: nil, staticRefreshInterval: 3600,
             realtimeFeeds: [.tripUpdates: URL(string: "http://127.0.0.1:1/updates.pb?key=secret")!]
         )
+        let feedManager = FeedManager(logger: other.logger)
         try routes(
-            other, feedManager: FeedManager(logger: other.logger), realtimeFeeds: feeds,
+            other, feedManager: feedManager, realtimeFeeds: feeds ?? RealtimeFeeds(feedManager: feedManager),
             registry: DataSourceRegistry(sources: [source])
         )
         try await app.asyncShutdown()
@@ -398,16 +401,23 @@ final class AppTests: XCTestCase {
         }
     }
 
-    func testSourcesTooLargeForTheServer() throws {
-        unsetenv("ENABLE_LARGE_SOURCES")
-        let registry = DataSourceRegistry.configured(logger: app.logger)
-        XCTAssertNil(registry.source(for: "sbb"))
-        XCTAssertNil(registry.source(for: "db"))
-        setenv("ENABLE_LARGE_SOURCES", "true", 1)
-        defer { unsetenv("ENABLE_LARGE_SOURCES") }
-        let large = DataSourceRegistry.configured(logger: app.logger)
-        XCTAssertNotNil(large.source(for: "sbb"))
-        XCTAssertFalse(try XCTUnwrap(large.source(for: "db")).hasStaticFeed)
+    func testSourcesReadFromAFile() throws {
+        let names = ["NATIONAL_RAIL_FEED": "national-rail", "SBB_FEED": "sbb", "DB_FEED": "db"]
+        for (variable, name) in names {
+            unsetenv(variable)
+            XCTAssertNil(DataSourceRegistry.configured(logger: app.logger).source(for: name))
+            setenv(variable, "/feeds/\(name).zip", 1)
+            defer { unsetenv(variable) }
+            let source = try XCTUnwrap(DataSourceRegistry.configured(logger: app.logger).source(for: name))
+            XCTAssertEqual(source.staticFeedURL, URL(fileURLWithPath: "/feeds/\(name).zip"))
+            XCTAssertFalse(source.hasUniqueTrainNumbers)
+        }
+    }
+
+    func testSwissDelaysNeedAKey() {
+        let file = URL(fileURLWithPath: "/feeds/sbb.zip")
+        XCTAssertTrue(DataSource.sbb(file: file, key: nil).realtimeFeeds.isEmpty)
+        XCTAssertFalse(DataSource.sbb(file: file, key: "test").realtimeFeeds.isEmpty)
     }
 
     func testSourcesThatNeedAKey() {

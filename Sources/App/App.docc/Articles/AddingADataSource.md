@@ -85,19 +85,27 @@ curl -H "Authorization: Bearer $TOKEN" $API/sources | jq '.sources[] | .identifi
 curl -H "Authorization: Bearer $TOKEN" "$API/realtime/trip-updates?source=my-operator" | jq
 ```
 
-## Great Britain
+## Germany, Switzerland and Great Britain
 
-The complete schedules take 1 GB of memory. `Scripts/update-national-rail.sh` downloads them and keeps the trains of the next 30 days, in `feeds/national-rail.zip`. Docker Compose shares this folder with the container, so add this to `.env`:
+The schedules of these countries are too large for the server: 65 million stop times for Germany, 20 million for Switzerland, most of them for buses. `Scripts/update-feeds.sh` downloads them and keeps the trains of the next 30 days, in the folder `feeds`. Docker Compose shares this folder with the container, so add the ones you want to `.env`:
 
 ```sh
 NATIONAL_RAIL_FEED=/feeds/national-rail.zip
+SBB_FEED=/feeds/sbb.zip
+DB_FEED=/feeds/db.zip
 ```
 
-With this source, the server keeps up to 5 million stop times instead of 3. Give the container 2 GB: with every default network, it uses 0.9 GB, and up to 1.7 GB while all of them are loaded again.
+| Source | Download | File kept | Stop times | Delays |
+|---|---|---|---|---|
+| `national-rail` | 35 MB | 14 MB | 1.5 million | No |
+| `sbb` | 140 MB | 7 MB | 0.6 million | With `SBB_KEY` |
+| `db` | 586 MB | 15 MB | 1.4 million | Yes |
 
-Run it every day, as `Scripts/warm-feeds.sh` does: a day after the last one kept is an error. The server reads the file again after 24 hours, or when it restarts.
+Run the script every day, as `Scripts/warm-feeds.sh` does: a day after the last one kept is an error. The server reads a file again after 24 hours, or when it restarts.
 
-This source has no realtime yet. Its train numbers are shared by up to 20 trains a day, so `hasUniqueTrainNumbers` is `false`: a delay is never taken from another train with the same number.
+Their realtime feeds hold every bus of the country. `TripFilter` drops the trips that are not in the schedules before anything is decoded.
+
+Operators of these countries can give the same number to different trains, so `hasUniqueTrainNumbers` is `false`: a delay is never taken from another train with the same number.
 
 ## When not to add a source here
 

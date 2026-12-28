@@ -29,15 +29,17 @@ fi
 
 rc=0
 
-# Great Britain is read from a file made here, if .env asks for it. A failure
+# Some networks are read from files made here, if .env asks for them. A failure
 # leaves the previous file, and must not stop the refresh of the other feeds.
-if grep -q '^NATIONAL_RAIL_FEED=.' "$COMPOSE_DIR/.env"; then
-    log "updating the schedules of Great Britain"
-    if ! COMPOSE_DIR="$COMPOSE_DIR" "$(dirname "$0")/update-national-rail.sh"; then
-        log "  FAILED: the previous schedules stay in use"
-        rc=1
-    fi
-    SOURCES="$SOURCES national-rail"
+large=""
+grep -q '^NATIONAL_RAIL_FEED=.' "$COMPOSE_DIR/.env" && large="$large national-rail"
+grep -q '^SBB_FEED=.' "$COMPOSE_DIR/.env" && large="$large sbb"
+grep -q '^DB_FEED=.' "$COMPOSE_DIR/.env" && large="$large db"
+if [ -n "$large" ]; then
+    log "updating the schedules of$large"
+    # shellcheck disable=SC2086 # one argument for each name
+    COMPOSE_DIR="$COMPOSE_DIR" "$(dirname "$0")/update-feeds.sh" $large || rc=1
+    SOURCES="$SOURCES$large"
 fi
 
 log "restarting container to drop the in-memory feed cache"

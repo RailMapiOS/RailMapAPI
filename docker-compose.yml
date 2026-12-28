@@ -28,7 +28,7 @@ services:
     environment:
       <<: *shared_environment
     volumes:
-      # Schedules made on the host, for the source `national-rail`.
+      # Schedules made on the host by Scripts/update-feeds.sh.
       - ./feeds:/feeds:ro
     restart: unless-stopped
     # Protects the other services of the Pi. With 1 GB, the server is killed when
