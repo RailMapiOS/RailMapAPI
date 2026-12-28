@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server (Linux ARM64)
+    # The architecture and the image of the production server, a Raspberry Pi.
+    runs-on: ubuntu-24.04-arm
+    container: swift:6.2-jammy
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: swift-6.2-arm64-${{ hashFiles('Package.resolved') }}
+          restore-keys: swift-6.2-arm64-
+      - run: swift build --build-tests --force-resolved-versions
+      - run: swift test --skip-build --force-resolved-versions
+
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s Tests/Scripts -v
+      - run: shellcheck Scripts/*.sh
