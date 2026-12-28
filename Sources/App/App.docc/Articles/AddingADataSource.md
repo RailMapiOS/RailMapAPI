@@ -97,11 +97,13 @@ DB_FEED=/feeds/db.zip
 
 | Source | Download | File kept | Stop times | Delays |
 |---|---|---|---|---|
-| `national-rail` | 35 MB | 14 MB | 1.5 million | No |
+| `national-rail` | 35 MB | 17 MB | 1.5 million | No |
 | `sbb` | 140 MB | 7 MB | 0.6 million | With `SBB_KEY` |
 | `db` | 586 MB | 15 MB | 1.4 million | Yes |
 
 Run the script every day, as `Scripts/warm-feeds.sh` does: a day after the last one kept is an error. The server reads a file again after 24 hours, or when it restarts.
+
+Give the container 2 GB. With the three countries and every default network asked for at the same time, it takes up to 1.7 GB, then 0.9 GB. The server keeps 5 million stop times: beyond, a file leaves the memory, and is read again in a second or two.
 
 Their realtime feeds hold every bus of the country. `TripFilter` drops the trips that are not in the schedules before anything is decoded.
 
