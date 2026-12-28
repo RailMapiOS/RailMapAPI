@@ -12,7 +12,7 @@ Built on **Vapor 4**, powered by [LocomoSwift](https://github.com/RailMapiOS/Loc
 
 ## What it does
 
-- **Aggregates multiple operators** — SNCF (TER, TGV, Intercités), Breizhgo, TaM Montpellier, Renfe, Trenitalia France, and SBB/CFF/FFS if enabled — all behind a single `?source=…` query parameter.
+- **Aggregates multiple operators** — SNCF (TER, TGV, Intercités), Breizhgo, TaM Montpellier, Renfe, Trenitalia France, and, once set up, SNCB and all the trains of Germany, Switzerland and Great Britain — all behind a single `?source=…` query parameter.
 - **Caches static feeds** — GTFS ZIPs are downloaded once per refresh window, kept in memory, and shared across requests via `FeedManager`.
 - **Streams realtime updates** — TripUpdates, VehiclePositions, ServiceAlerts, and realtime Shapes are decoded on the fly with TTL-based caching.
 - **Resolves trips by train number** — Looks up `trip_short_name` across one or many sources to map a train number to its route, agency, headsign, and shape.
@@ -102,8 +102,10 @@ Environment variables are read from `.env` (see `.env.example`):
 | `API_AUTH_TOKENS`  | Yes      | Comma-separated list of valid Bearer tokens. Multiple tokens enable zero-downtime rotation. |
 | `LOG_LEVEL`        | No       | Vapor log level (`trace`, `debug`, `info`, `notice`, `warning`, `error`). Defaults to `debug`. |
 | `SNCB_PARTNER_KEY` | No       | Key of the Belgian open data portal. Without it, the source `sncb` is not available. |
-| `NATIONAL_RAIL_FEED` | No     | Path of the schedules of Great Britain, made by `Scripts/filter-national-rail.py`. Without it, the source `national-rail` is not available. |
-| `ENABLE_LARGE_SOURCES` | No | `true` adds the sources `sbb` and `db`, which need more than 3 GB of memory. |
+| `NATIONAL_RAIL_FEED` | No     | Path of the schedules of Great Britain, made by `Scripts/update-feeds.sh`. Without it, the source `national-rail` is not available. |
+| `SBB_FEED`         | No       | Path of the schedules of Switzerland, made by the same script. Without it, the source `sbb` is not available. |
+| `SBB_KEY`          | No       | Key of [opentransportdata.swiss](https://opentransportdata.swiss), for the delays of `sbb`. |
+| `DB_FEED`          | No       | Path of the schedules of Germany, made by the same script. Without it, the source `db` is not available. |
 
 If `API_AUTH_TOKENS` is empty or unset, the API **refuses all traffic** (fail-closed) so an unauthenticated server can never accidentally ship.
 
@@ -149,7 +151,7 @@ Generate tokens with `openssl rand -base64 32` or `uuidgen`.
               └─────────────────┘
 ```
 
-- **`FeedManager`** — Coalesces concurrent requests for the same static feed; keeps parsed feeds in memory, indexed by trip, route, and stop. An expired feed is served while the next one loads, and stays if the download fails. Beyond 3 million stop times, the least recently used feeds are dropped.
+- **`FeedManager`** — Coalesces concurrent requests for the same static feed; keeps parsed feeds in memory, indexed by trip, route, and stop. An expired feed is served while the next one loads, and stays if the download fails. Beyond 3 million stop times, or 5 with a network read from a file, the least recently used feeds are dropped.
 - **`RealtimeManager`** — Decodes protobuf payloads with the configured `FeedMessageDecoding`, caches by `(source, feedType)` with the source's `realtimeCacheTTL`. `RealtimeFeeds` shares each download between simultaneous requests.
 - **`DataSourceRegistry`** — Holds the catalogue of operators. Defaults ship from LocomoSwift (`DataSource.sncfTER`, `.sncfTGV`, `.sncfIntercites`, `.breizhgoTER`, `.sbb`, `.tamMontpellier`).
 - **`APIKeyMiddleware`** — Bearer-token gate on every non-public route.
@@ -225,4 +227,18 @@ With `--load renfe-cercanias`, it also checks that the server still answers whil
 
 ## License
 
-MIT.
+The code is under the [MIT license](LICENSE). **The data is not**: each network has its own terms, which also apply to those who show what this API answers.
+
+| Source | Provider | License of the data |
+|---|---|---|
+| `sncf-*` | [SNCF](https://transport.data.gouv.fr/datasets/horaires-sncf) | ODbL |
+| `tam-montpellier` | [TaM, Montpellier Méditerranée Métropole](https://transport.data.gouv.fr/datasets/offre-de-transport-tam-en-temps-reel-gtfs-rt-urbain-et-suburbain) | ODbL |
+| `trenitalia-fr` | [Trenitalia France](https://transport.data.gouv.fr/datasets/horaires-des-trains-trenitalia-france) | Licence Ouverte 2.0 |
+| `renfe`, `renfe-cercanias` | [Renfe](https://data.renfe.com/legal) | CC BY 4.0, with the words "Origen de los datos: Renfe Operadora" |
+| `sbb` | [opentransportdata.swiss](https://opentransportdata.swiss/en/terms-of-use/) | Free to use. Name the source, and keep the data as recent as theirs. |
+| `db`, schedules | [DELFI e.V.](https://www.opendata-oepnv.de/ht/de/organisation/delfi/startseite) | CC BY 4.0 |
+| `db`, delays | DELFI e.V., through [MOTIS](https://germany.motis-project.org/LICENSE.txt) | CC BY-SA |
+| `sncb` | SNCB/NMBS | See the terms accepted with the key. |
+| `national-rail` | National Rail, through [Catenary](https://github.com/catenarytransit/pfaedled-gtfs-actions) | **Not confirmed.** The file is made from the National Rail Data Portal, which asks for an account. Read its terms before any public use. |
+
+`national-rail` is off by default for this reason.

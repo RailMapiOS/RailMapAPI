@@ -36,18 +36,40 @@ struct DataSourceRegistry {
 
 extension DataSource {
 
-    /// Deutsche Bahn — German Railways
+    /// Trains of Germany, from every operator
     ///
-    /// Realtime only. The schedules of gtfs.de give neither the number nor the
-    /// destination of trains, so no train could be found in them, and they take
-    /// 1.5 GB: loading them would bring down the server.
-    static let db = DataSource(
-        identifier: "db",
-        displayName: "Deutsche Bahn",
-        realtimeFeeds: [.tripUpdates: URL(string: "https://realtime.gtfs.de/realtime-free.pb")!],
-        realtimeCacheTTL: 10
-    )
-    
+    /// The schedules are those of DELFI, read from a file made by
+    /// `Scripts/update-feeds.sh`: with the buses, they have 65 million stop times.
+    /// gtfs.de has smaller files, but without the numbers of the trains.
+    ///
+    /// The realtime feed is the one of MOTIS, which uses the trips of DELFI.
+    static func db(file: URL) -> DataSource {
+        DataSource(
+            identifier: "db",
+            displayName: "Deutsche Bahn",
+            staticFeedURL: file,
+            staticRefreshInterval: 86_400, // 24h
+            realtimeFeeds: [.tripUpdates: URL(string: "https://germany.motis-project.org/gtfsrt")!],
+            realtimeCacheTTL: 120 // 17 MB each time
+        )
+    }
+
+    /// Trains of Switzerland, from every operator
+    ///
+    /// Read from a file made by `Scripts/update-feeds.sh`: with the buses, the
+    /// schedules have 20 million stop times. Delays need a key.
+    static func sbb(file: URL, key: String?) -> DataSource {
+        DataSource(
+            identifier: "sbb",
+            displayName: "SBB/CFF/FFS",
+            authentication: key.map { .header(name: "Authorization", value: "Bearer \($0)") } ?? APIAuthentication.none,
+            staticFeedURL: file,
+            staticRefreshInterval: 86_400, // 24h
+            realtimeFeeds: key == nil ? [:] : DataSource.sbb.realtimeFeeds,
+            realtimeCacheTTL: 60 // The provider allows two requests per minute
+        )
+    }
+
     /// NMBS/SNCB — Belgian Railways
     static func sncb(partnerKey: String) -> DataSource {
         DataSource(
@@ -66,7 +88,7 @@ extension DataSource {
 
     /// National Rail — Great Britain
     ///
-    /// Read from a file made by `Scripts/filter-national-rail.py`: the complete
+    /// Read from a file made by `Scripts/update-feeds.sh`: the complete
     /// schedules have 4 million stop times and take 1 GB.
     static func nationalRail(file: URL) -> DataSource {
         DataSource(
@@ -78,8 +100,12 @@ extension DataSource {
     }
 
     /// Whether a number means one train a day. In Great Britain, up to 20
-    /// trains share the same one.
-    var hasUniqueTrainNumbers: Bool { identifier != "national-rail" }
+    /// trains share the same one. In Germany and in Switzerland, operators have
+    /// their own numbers.
+    var hasUniqueTrainNumbers: Bool { !["national-rail", "db", "sbb"].contains(identifier) }
+
+    /// Whether the realtime feed also holds the buses of the country.
+    var hasNationalRealtime: Bool { ["db", "sbb"].contains(identifier) }
 }
 
 // MARK: - Configured Registry
@@ -88,11 +114,10 @@ extension DataSourceRegistry {
 
     /// How many stop times the server keeps in memory.
     ///
-    /// The other networks have 3 million together, and Great Britain 1.5 million
-    /// for 30 days. With the same limit, it would drop them at each request, and
-    /// they would be downloaded again at the next one.
-    var maxStopTimes: Int { source(for: "national-rail") == nil ? 3_000_000 : 5_000_000 }
-
+    /// The networks that are downloaded have 3 million together. Those read from
+    /// a file have up to 1.5 million each: with the same limit, they would be
+    /// dropped and read again at each request.
+    var maxStopTimes: Int { allSources.contains { $0.staticFeedURL?.isFileURL == true } ? 5_000_000 : 3_000_000 }
 
     /// The sources of this server. Those that need a key are left out when their
     /// environment variable is not set.
@@ -113,13 +138,15 @@ extension DataSourceRegistry {
         } else {
             logger.warning("SNCB_PARTNER_KEY is not set: the source 'sncb' is not available")
         }
-        if let path = Environment.get("NATIONAL_RAIL_FEED"), !path.isEmpty {
+        func value(_ name: String) -> String? { Environment.get(name).flatMap { $0.isEmpty ? nil : $0 } }
+        if let path = value("NATIONAL_RAIL_FEED") {
             sources.append(.nationalRail(file: URL(fileURLWithPath: path)))
         }
-        // Too large for a server with 1 GB of memory: the Swiss schedules have
-        // 20 million stop times, and the German realtime feed has 50,000 trips.
-        if Environment.get("ENABLE_LARGE_SOURCES") == "true" {
-            sources += [.sbb, .db]
+        if let path = value("DB_FEED") {
+            sources.append(.db(file: URL(fileURLWithPath: path)))
+        }
+        if let path = value("SBB_FEED") {
+            sources.append(.sbb(file: URL(fileURLWithPath: path), key: value("SBB_KEY")))
         }
         return DataSourceRegistry(sources: sources)
     }

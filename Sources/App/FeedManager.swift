@@ -55,7 +55,7 @@ struct StaticFeed: Sendable {
 /// - **No waiting for a refresh**: an expired feed is still served while the
 ///   next one loads, and stays if the download fails.
 /// - **Bounded memory**: beyond `maxStopTimes`, the feeds that were not used for
-///   the longest time are dropped.
+///   the longest time are dropped, those read from a file first.
 ///
 /// Feeds are kept in memory only. Parsing the ZIP again takes less time than
 /// reading a database would.
@@ -162,7 +162,11 @@ actor FeedManager {
         }
 
         var total = entries.values.reduce(0) { $0 + $1.feed.stopTimeCount }
-        for (old, entry) in entries.sorted(by: { $0.value.lastUse < $1.value.lastUse }) where total > maxStopTimes && old != url {
+        // Files first: they are read again in a second, when a download can take a minute.
+        let oldest = entries.sorted {
+            $0.key.isFileURL == $1.key.isFileURL ? $0.value.lastUse < $1.value.lastUse : $0.key.isFileURL
+        }
+        for (old, entry) in oldest where total > maxStopTimes && old != url {
             entries[old] = nil
             total -= entry.feed.stopTimeCount
             logger.notice("Dropped static feed to free memory", metadata: ["url": "\(old)"])

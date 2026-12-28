@@ -407,28 +407,35 @@ journalctl -u railmap-warmup -f
 Le service vise `127.0.0.1:8090` en direct, **jamais** l'URL publique : le
 plafond de 100 s de Cloudflare rendrait le préchauffage impossible.
 
-### Trains britanniques (facultatif)
+### Trains allemands, suisses et britanniques (facultatif)
 
-Les horaires complets prendraient 1 Go en mémoire. `Scripts/update-national-rail.sh`
-les télécharge (35 Mo) et ne garde que les trains des 30 prochains jours, dans
-`feeds/`, que le conteneur lit. `warm-feeds.sh` l'appelle chaque nuit si
-`NATIONAL_RAIL_FEED` est dans le `.env` : rien à ajouter à systemd.
+Les horaires complets sont trop gros pour le serveur. `Scripts/update-feeds.sh` les
+télécharge et ne garde que les trains des 30 prochains jours, dans `feeds/`, que
+le conteneur lit. `warm-feeds.sh` l'appelle chaque nuit pour les réseaux qui sont
+dans le `.env` : rien à ajouter à systemd.
 
-Première installation :
+Première installation, avec les réseaux voulus :
 
 ```bash
 cd ~/RailMapAPI
 git pull
 docker compose build
-Scripts/update-national-rail.sh
-echo "NATIONAL_RAIL_FEED=/feeds/national-rail.zip" >> .env
+Scripts/update-feeds.sh sbb db
+echo "SBB_FEED=/feeds/sbb.zip" >> .env
+echo "DB_FEED=/feeds/db.zip" >> .env
 docker compose up -d app      # `restart` ne relit ni le .env ni les volumes
 ```
+
+Pour la Grande-Bretagne : `national-rail` et `NATIONAL_RAIL_FEED=/feeds/national-rail.zip`.
+Lire d'abord les licences dans le README.
+
+Le téléchargement allemand fait 586 Mo, effacés après le tri. Les retards suisses
+demandent une clé gratuite de opentransportdata.swiss, dans `SBB_KEY`.
 
 En cas d'échec, l'ancien fichier reste en service, et le journal de
 `railmap-warmup` le signale. Le fichier n'est pas non plus remplacé s'il a perdu
 plus de la moitié de ses trajets : si c'est normal, lancer
-`Scripts/update-national-rail.sh --force`.
+`FORCE=1 Scripts/update-feeds.sh db`.
 
 ---
 

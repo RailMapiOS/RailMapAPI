@@ -1,3 +1,3 @@
-# Schedules made by Scripts/update-national-rail.sh, read by the container.
+# Schedules made by Scripts/update-feeds.sh, read by the container.
 *
 !.gitignore
