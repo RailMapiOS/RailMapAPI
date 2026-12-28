@@ -252,7 +252,7 @@ final class AppTests: XCTestCase {
         let london = try await names("lond"), euston = try await names("eust"), accents = try await names("saint%20etienne"), none = try await names("uston")
         XCTAssertEqual(london, ["EUS", "KGX"], "platforms are one station, and no train stops at LON")
         XCTAssertEqual(euston, ["EUS"])
-        XCTAssertEqual(accents, ["STE", "STF"], "same name, but elsewhere")
+        XCTAssertEqual(accents, ["STF", "STE"], "same name, but elsewhere: more trains stop at STF")
         XCTAssertEqual(none, [])
         for query in ["king's%20cross", "king%E2%80%99s%20cr", "kings%20cross"] {
             let found = try await names(query)
