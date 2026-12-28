@@ -135,4 +135,18 @@ final class FeedManagerTests: XCTestCase {
         let loaded = await [manager.isLoaded(source("a")), manager.isLoaded(source("b")), manager.isLoaded(source("c"))]
         XCTAssertEqual(loaded, [true, false, true])
     }
+
+    func testFeedReadFromAFileIsDroppedFirst() async throws {
+        let manager = makeManager(maxStopTimes: 2)
+        let file = DataSource(
+            identifier: "file", displayName: "file", staticFeedURL: URL(fileURLWithPath: "/feeds/file.zip"),
+            staticRefreshInterval: 3600
+        )
+        for source in [source("a"), file, source("b")] {
+            _ = try await manager.getFeed(for: source)
+            provider.wait(1)
+        }
+        let loaded = await [manager.isLoaded(source("a")), manager.isLoaded(file), manager.isLoaded(source("b"))]
+        XCTAssertEqual(loaded, [true, false, true], "a file is read again faster than a download")
+    }
 }

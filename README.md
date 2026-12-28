@@ -151,7 +151,7 @@ Generate tokens with `openssl rand -base64 32` or `uuidgen`.
               └─────────────────┘
 ```
 
-- **`FeedManager`** — Coalesces concurrent requests for the same static feed; keeps parsed feeds in memory, indexed by trip, route, and stop. An expired feed is served while the next one loads, and stays if the download fails. Beyond 3 million stop times, the least recently used feeds are dropped.
+- **`FeedManager`** — Coalesces concurrent requests for the same static feed; keeps parsed feeds in memory, indexed by trip, route, and stop. An expired feed is served while the next one loads, and stays if the download fails. Beyond 3 million stop times, or 5 with a network read from a file, the least recently used feeds are dropped.
 - **`RealtimeManager`** — Decodes protobuf payloads with the configured `FeedMessageDecoding`, caches by `(source, feedType)` with the source's `realtimeCacheTTL`. `RealtimeFeeds` shares each download between simultaneous requests.
 - **`DataSourceRegistry`** — Holds the catalogue of operators. Defaults ship from LocomoSwift (`DataSource.sncfTER`, `.sncfTGV`, `.sncfIntercites`, `.breizhgoTER`, `.sbb`, `.tamMontpellier`).
 - **`APIKeyMiddleware`** — Bearer-token gate on every non-public route.

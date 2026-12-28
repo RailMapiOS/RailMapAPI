@@ -114,10 +114,10 @@ extension DataSourceRegistry {
 
     /// How many stop times the server keeps in memory.
     ///
-    /// The other networks have 3 million together, and Great Britain 1.5 million
-    /// for 30 days. With the same limit, it would drop them at each request, and
-    /// they would be downloaded again at the next one.
-    var maxStopTimes: Int { source(for: "national-rail") == nil ? 3_000_000 : 5_000_000 }
+    /// The networks that are downloaded have 3 million together. Those read from
+    /// a file have up to 1.5 million each: with the same limit, they would be
+    /// dropped and read again at each request.
+    var maxStopTimes: Int { allSources.contains { $0.staticFeedURL?.isFileURL == true } ? 5_000_000 : 3_000_000 }
 
     /// The sources of this server. Those that need a key are left out when their
     /// environment variable is not set.
