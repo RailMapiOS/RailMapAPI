@@ -13,6 +13,12 @@ Responses ship the **full GTFS-RT v2.0 schema** — translated text, multi-carri
 
 All routes require `Authorization: Bearer <token>`. See <doc:Authentication>.
 
+**Errors:**
+
+- `400` — `source` is unknown, or has no realtime feed at all.
+- `404` — The source does not publish this feed. For example, SNCF has no vehicle positions. `GET /realtime/sources` lists what each source publishes.
+- `502` — The provider cannot be reached, or its answer cannot be read. Try again later.
+
 ## GET /realtime/sources
 
 Lists sources that have at least one realtime feed configured, with the available feed types.

@@ -354,6 +354,50 @@ final class AppTests: XCTestCase {
         }
     }
 
+    // MARK: Realtime errors
+
+    /// A source that publishes the delays, and not the positions nor the alerts.
+    private func addRealtimeSource(_ feeds: RealtimeFeeds = RealtimeFeeds()) async throws {
+        let other = try await Application.make(.testing)
+        // Nothing listens on this port: the download fails without any network.
+        let source = DataSource(
+            identifier: "live", displayName: "Live", staticFeedURL: nil, staticRefreshInterval: 3600,
+            realtimeFeeds: [.tripUpdates: URL(string: "http://127.0.0.1:1/updates.pb?key=secret")!]
+        )
+        try routes(
+            other, feedManager: FeedManager(logger: other.logger), realtimeFeeds: feeds,
+            registry: DataSourceRegistry(sources: [source])
+        )
+        try await app.asyncShutdown()
+        app = other
+    }
+
+    func testRealtimeFeedThatTheSourceDoesNotPublish() async throws {
+        try await addRealtimeSource()
+        for path in ["vehicle-positions?source=live", "alerts?source=live", "feed?source=live&type=alerts"] {
+            let status = try await status("realtime/" + path)
+            XCTAssertEqual(status, .notFound, path)
+        }
+    }
+
+    func testRealtimeProviderThatCannotBeReached() async throws {
+        try await addRealtimeSource()
+        for path in ["trip-updates?source=live", "trip-updates/T1?source=live", "shapes?source=live"] {
+            try await app.test(.GET, "realtime/" + path, headers: ["Authorization": "Bearer test"]) { response async in
+                XCTAssertEqual(response.status, .badGateway, path)
+                XCTAssertFalse(response.body.string.contains("secret"), "the key of a provider must stay private")
+            }
+        }
+    }
+
+    func testRealtimeProviderWithAWrongAnswer() async throws {
+        for error in [RealtimeError.networkError, .parsingError] {
+            try await addRealtimeSource(RealtimeFeeds { _, _ in throw error })
+            let status = try await status("realtime/trip-updates?source=live")
+            XCTAssertEqual(status, .badGateway, "\(error)")
+        }
+    }
+
     func testSourcesTooLargeForTheServer() throws {
         unsetenv("ENABLE_LARGE_SOURCES")
         let registry = DataSourceRegistry.configured(logger: app.logger)
