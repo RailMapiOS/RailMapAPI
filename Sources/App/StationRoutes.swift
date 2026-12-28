@@ -16,7 +16,10 @@ func stationRoutes(_ routes: any RoutesBuilder, feedManager: FeedManager, regist
             throw Abort(.badRequest, reason: "Missing 'q': the start of a station name")
         }
         return StationsResponse(stations: feed.stations(matching: query, limit: try req.limit(default: 20)).map {
-            StationDTO(id: $0.id, name: $0.name, lat: $0.latitude, lon: $0.longitude)
+            StationDTO(
+                id: $0.station.id, name: $0.station.name, lat: $0.station.latitude, lon: $0.station.longitude,
+                trainCount: $0.trainCount
+            )
         })
     }
 
@@ -107,6 +110,13 @@ struct StationDTO: Content {
     let name: String
     let lat: Double?
     let lon: Double?
+    /// How many trains of the timetable stop there.
+    let trainCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, lat, lon
+        case trainCount = "train_count"
+    }
 }
 
 struct DeparturesResponse: Content {
@@ -117,9 +127,13 @@ struct DeparturesResponse: Content {
 
 struct DepartureDTO: Content {
     let tripID: String
+    /// Where the train leaves, among the stops of the station.
+    let stopID: String
     let trainNumber: String?
     let operatorName: String?
     let destination: String?
+    /// The stations after this one, in order.
+    let nextStations: [String]
     /// The day of the timetable, which can be the day before the departure.
     let serviceDate: String
     let departureTime: String
@@ -130,9 +144,11 @@ struct DepartureDTO: Content {
 
     init(_ departure: Departure, in feed: StaticFeed) {
         tripID = departure.trip.tripID
+        stopID = departure.stopTime.stopID
         trainNumber = feed.number(of: departure.trip)
         operatorName = feed.agency(of: departure.trip)?.name
-        destination = feed.index.stop(departure.terminus.stopID)?.name
+        destination = departure.nextStops.last.flatMap { feed.index.stop($0.stopID)?.name }
+        nextStations = departure.nextStops.compactMap { feed.index.stop($0.stopID)?.name }
         serviceDate = departure.serviceDate.isoDate
         departureTime = VehicleJourneyHelper.clockTime(departure.stopTime.departure ?? departure.stopTime.arrival)
         platform = feed.index.stop(departure.stopTime.stopID)?.platformCode.flatMap { $0.isEmpty ? nil : $0 }
@@ -141,9 +157,11 @@ struct DepartureDTO: Content {
 
     enum CodingKeys: String, CodingKey {
         case tripID = "trip_id"
+        case stopID = "stop_id"
         case trainNumber = "train_number"
         case operatorName = "operator"
         case destination
+        case nextStations = "next_stations"
         case serviceDate = "service_date"
         case departureTime = "departure_time"
         case platform

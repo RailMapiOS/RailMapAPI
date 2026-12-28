@@ -35,7 +35,7 @@ All endpoints (except `/hello`) require `Authorization: Bearer <token>` — see 
 
 | Method | Path                              | Description                                                           |
 |--------|-----------------------------------|-----------------------------------------------------------------------|
-| GET    | `/stations?source=…&q=…`          | Stations whose name has a word that starts with `q`.                  |
+| GET    | `/stations?source=…&q=…`          | Stations whose name has a word that starts with `q`, the busiest first. |
 | GET    | `/stations/:id/departures?source=…&date=…` | Trains that leave a station on a day, with optional `from`, `to` and `limit`. |
 | GET    | `/trips/:tripID?source=…`         | One vehicle journey.                                                  |
 | GET    | `/stop/:number?source=…&date=…`   | Vehicle journeys with a train number. `date` is optional.             |
