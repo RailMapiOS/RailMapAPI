@@ -86,8 +86,8 @@ struct Departure: Sendable {
     /// The day of the timetable: the day before for a train past midnight.
     let serviceDate: ServiceDate
     let stopTime: StopTime
-    /// Where the train ends.
-    let terminus: StopTime
+    /// The stops after this one, in order. The train ends at the last.
+    let nextStops: [StopTime]
     /// The stop at the station asked for, if any.
     let arrival: StopTime?
 }
@@ -124,15 +124,19 @@ extension StaticFeed {
         return calendarsByService[serviceID]?.isActive(on: day) ?? false
     }
 
-    /// The stations with a word that starts with what is typed. Those whose name
-    /// starts with it come first.
-    func stations(matching query: String, limit: Int) -> [Station] {
+    /// The stations with a word that starts with what is typed, and how many
+    /// trains of the timetable stop there. The busiest come first: `berlin`
+    /// finds 160 stations, and few people look for the first of the alphabet.
+    func stations(matching query: String, limit: Int) -> [(station: Station, trainCount: Int)] {
         let query = Station.searchable(query)
         guard !query.isEmpty else { return [] }
-        let first = stations.filter { $0.searchName.hasPrefix(query) }
-        guard first.count < limit else { return Array(first.prefix(limit)) }
-        let others = stations.filter { !$0.searchName.hasPrefix(query) && $0.searchName.contains(" " + query) }
-        return Array((first + others).prefix(limit))
+        let found = stations.filter { $0.searchName.hasPrefix(query) || $0.searchName.contains(" " + query) }
+            .map { station in
+                (station: station, trainCount: (stopsByStation[station.id] ?? []).reduce(0) { $0 + index.stopTimes(atStop: $1).count })
+            }
+        // Stations are sorted by name: keep that order between equals.
+        return Array(found.enumerated().sorted { ($1.element.trainCount, $0.offset) < ($0.element.trainCount, $1.offset) }
+            .map(\.element).prefix(limit))
     }
 
     /// The trains that passengers can board at a station, in order.
@@ -174,7 +178,7 @@ extension StaticFeed {
             let next = index.stopTimes(forTrip: stopTime.tripID).filter { $0.stopSequenceNumber > stopTime.stopSequenceNumber }
             // Nobody boards a train where it ends. Some trains call at two parts
             // of the same station in a row, as in Aberdare: only the last counts.
-            guard let trip = index.trip(stopTime.tripID), let terminus = next.last,
+            guard let trip = index.trip(stopTime.tripID),
                   let following = next.first, !own.contains(following.stopID) else { continue }
             var arrival: StopTime?
             if let destinations {
@@ -182,7 +186,7 @@ extension StaticFeed {
                 guard arrival != nil else { continue }
             }
             departures.append(Departure(
-                trip: trip, serviceDate: days[candidate.day].date, stopTime: stopTime, terminus: terminus, arrival: arrival
+                trip: trip, serviceDate: days[candidate.day].date, stopTime: stopTime, nextStops: next, arrival: arrival
             ))
         }
         return departures

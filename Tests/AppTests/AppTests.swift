@@ -252,7 +252,7 @@ final class AppTests: XCTestCase {
         let london = try await names("lond"), euston = try await names("eust"), accents = try await names("saint%20etienne"), none = try await names("uston")
         XCTAssertEqual(london, ["EUS", "KGX"], "platforms are one station, and no train stops at LON")
         XCTAssertEqual(euston, ["EUS"])
-        XCTAssertEqual(accents, ["STE", "STF"], "same name, but elsewhere")
+        XCTAssertEqual(accents, ["STF", "STE"], "same name, but elsewhere: more trains stop at STF")
         XCTAssertEqual(none, [])
         for query in ["king's%20cross", "king%E2%80%99s%20cr", "kings%20cross"] {
             let found = try await names(query)
@@ -260,6 +260,10 @@ final class AppTests: XCTestCase {
         }
         let missing = try await status("stations?source=national-rail")
         XCTAssertEqual(missing, .badRequest)
+        // The busiest station is the first.
+        let counts = try await get("stations?source=national-rail&q=e", as: StationsResponse.self).stations.map(\.trainCount)
+        XCTAssertEqual(counts, counts.sorted(by: >))
+        XCTAssertFalse(counts.contains(0))
     }
 
     func testDepartures() async throws {
@@ -272,6 +276,8 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(wednesday.map(\.operatorName), ["AVANTI", "GWR", "AVANTI"])
         XCTAssertEqual(wednesday[1].destination, "Saint-Étienne")
         XCTAssertNil(wednesday[1].arrivalTime)
+        XCTAssertEqual(wednesday.map(\.stopID), ["EUS1", "EUS2", "EUS1"])
+        XCTAssertEqual(wednesday[1].nextStations.last, "Saint-Étienne")
 
         // The night train of Friday runs on Saturday, but Friday 15 is cancelled.
         let saturday = try await departures("EUS/departures?date=2027-01-16")

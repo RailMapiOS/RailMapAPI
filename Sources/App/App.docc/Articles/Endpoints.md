@@ -33,12 +33,12 @@ Lists every configured DataSource — both static and realtime — with metadata
 
 ## GET /stations
 
-Finds stations by name. The platforms of a station are a single result, as are stops with the same name and position. Capitals, accents and hyphens are ignored, and stations where no train stops are left out.
+Finds stations by name. The platforms of a station are a single result, as are stops with the same name and position. Capitals, accents and hyphens are ignored, and stations where no train stops are left out. The busiest come first: `train_count` is the number of trains of the timetable that stop there.
 
 **Query:** `?source=<id>` (default `sncf-ter`), `q` (required), `limit` (1 to 200, default 20).
 
 ```json
-{ "stations": [{ "id": "EDINBUR", "name": "EDINBURGH", "lat": 55.952, "lon": -3.189 }] }
+{ "stations": [{ "id": "EDINBUR", "name": "EDINBURGH", "lat": 55.952, "lon": -3.189, "train_count": 4120 }] }
 ```
 
 **Errors:** `400` — Unknown source, or no `q`.
@@ -63,9 +63,11 @@ Lists the trains that passengers can board at a station, in order. Only the stop
   "departures": [
     {
       "trip_id": "L18516_ae04d913",
+      "stop_id": "EDINBUR11",
       "train_number": "1S11",
       "operator": "LONDON NORTH EASTERN RAILWAY",
       "destination": "ABERDEEN",
+      "next_stations": ["HAYMARKET", "KIRKCALDY", "DUNDEE", "ABERDEEN"],
       "service_date": "2027-01-13",
       "departure_time": "10:03:00",
       "arrival_time": "14:32:00"
@@ -74,7 +76,7 @@ Lists the trains that passengers can board at a station, in order. Only the stop
 }
 ```
 
-`service_date` is the day of the timetable: the day before `date` for a train that leaves its origin before midnight. `arrival_time` is given with `to`, and `platform` when the feed has it.
+`service_date` is the day of the timetable: the day before `date` for a train that leaves its origin before midnight. `stop_id` is the stop to look for in the journey. `arrival_time` is given with `to`, and `platform` when the feed has it.
 
 **Errors:** `400` — Invalid parameter. `404` — Unknown station, or a date before or after the schedules: the `reason` gives the days they cover. A day without trains is an empty list.
 
